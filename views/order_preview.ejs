@@ -21,7 +21,6 @@
         <dt>Style</dt><dd><%= order.style_name %></dd>
         <dt>Size</dt><dd><%= order.size_label %></dd>
         <dt>Color</dt><dd><%= order.color || '—' %></dd>
-        <dt>Trim color</dt><dd><%= order.trim_color || order.color || '—' %></dd>
         <dt>Finish</dt><dd><%= order.finish || '—' %></dd>
         <% if (order.job_name) { %><dt>Job</dt><dd><%= order.job_name %></dd><% } %>
         <% if (order.needed_by) { %><dt>Needed by</dt><dd><%= fmtDate(order.needed_by) %></dd><% } %>

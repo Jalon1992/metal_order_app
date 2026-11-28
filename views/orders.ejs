@@ -28,7 +28,7 @@
     <td><%= o.supplier_name || '—' %></td>
     <td><%= o.style_name %></td>
     <td><%= o.size_label %></td>
-    <td><%= o.color || '—' %><% if (o.trim_color && o.trim_color !== o.color) { %> <span class="muted">/ trim <%= o.trim_color %></span><% } %><div class="muted small"><%= o.finish %></div></td>
+    <td><%= o.color || '—' %><div class="muted small"><%= o.finish %></div></td>
     <td><%= o.job_name || '' %></td>
     <td class="num"><%= o.pieces %></td>
     <td class="num"><%= fmtNum(o.lf) %></td>

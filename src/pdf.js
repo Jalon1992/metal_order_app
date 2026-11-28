@@ -16,7 +16,7 @@ function fmtDate(d) {
 
 /**
  * Build a purchase-order PDF. Returns a Promise<Buffer>.
- * order: { po_number, placed_at, created_at, supplier_snapshot, style_name, size_label, color, trim_color,
+ * order: { po_number, placed_at, created_at, supplier_snapshot, style_name, size_label, color,
  *          finish, job_name, ship_to, needed_by, notes, items:[{kind,part,length_in,qty}], ordered_by }
  */
 function buildPoPdf(order, settings, { draft = false } = {}) {
@@ -75,8 +75,7 @@ function buildPoPdf(order, settings, { draft = false } = {}) {
 
     // ---- Order spec band
     const spec = [
-      ['Style', order.style_name], ['Size', order.size_label], ['Color', order.color],
-      ['Trim color', order.trim_color || order.color], ['Finish', order.finish],
+      ['Style', order.style_name], ['Size', order.size_label], ['Color', order.color], ['Finish', order.finish],
     ];
     const cellW = W / spec.length;
     doc.rect(L, y, W, 40).fill(BAND);

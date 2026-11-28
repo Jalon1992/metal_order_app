@@ -74,7 +74,7 @@ router.post('/orders/preview', async (req, res, next) => {
     if (!style || !size) { flash(req, 'error', 'Please choose a shed style and size.'); return res.redirect('/orders/new' + (b.id ? '?draft=' + b.id : '')); }
     const items = cleanItems(b.items_json, settings.length_default_unit);
     const vals = [style.id, size.id, style.name, size.label, sup ? sup.id : null, supplierSnapshot(sup), b.color || null,
-      b.trim_color || null, b.finish || null, (b.job_name || '').trim() || null, (b.ship_to || '').trim() || null,
+      null, b.finish || null, (b.job_name || '').trim() || null, (b.ship_to || '').trim() || null,
       b.needed_by || null, (b.notes || '').trim() || null, JSON.stringify(items)];
     let id = b.id;
     if (id && await db.one("SELECT id FROM orders WHERE id=$1 AND status='draft'", [id])) {
@@ -153,7 +153,7 @@ router.post('/orders/:id/duplicate', async (req, res, next) => {
     if (!o) return next();
     const r = await db.one(`INSERT INTO orders(style_id,size_id,style_name,size_label,supplier_id,supplier_snapshot,color,trim_color,finish,
       job_name,ship_to,notes,items,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-    [o.style_id, o.size_id, o.style_name, o.size_label, o.supplier_id, o.supplier_snapshot, o.color, o.trim_color, o.finish,
+    [o.style_id, o.size_id, o.style_name, o.size_label, o.supplier_id, o.supplier_snapshot, o.color, null, o.finish,
       o.job_name, o.ship_to, o.notes, JSON.stringify(o.items), req.user.id]);
     flash(req, 'ok', `Copied ${o.po_number || 'order'} into a new draft.`);
     res.redirect(`/orders/new?draft=${r.id}`);
@@ -213,7 +213,7 @@ router.get('/orders', async (req, res, next) => {
     const page = Math.max(1, parseInt(qs.page, 10) || 1);
     const per = 50;
     const total = (await db.one(`SELECT COUNT(*)::int AS n FROM orders o ${where}`, p)).n;
-    const orders = await db.all(`SELECT o.id, o.po_number, o.status, o.style_name, o.size_label, o.color, o.trim_color, o.finish, o.job_name,
+    const orders = await db.all(`SELECT o.id, o.po_number, o.status, o.style_name, o.size_label, o.color, o.finish, o.job_name,
         o.placed_at, o.created_at, o.email_status, o.supplier_snapshot->>'name' AS supplier_name, u.name AS created_by_name,
         (SELECT COALESCE(SUM((i->>'qty')::int),0) FROM jsonb_array_elements(o.items) i) AS pieces,
         (SELECT COALESCE(SUM((i->>'qty')::numeric * (i->>'length_in')::numeric)/12,0) FROM jsonb_array_elements(o.items) i) AS lf

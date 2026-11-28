@@ -66,14 +66,14 @@ router.get('/orders.csv', async (req, res, next) => {
   try {
     const { where, p } = filters(req.query);
     const rows = await db.all(`${LINES(where)} SELECT o.po_number, o.placed_at, o.status, o.supplier_snapshot->>'name' AS supplier, o.style_name,
-        o.size_label, o.color, o.trim_color, o.finish, o.job_name, u.name AS ordered_by,
+        o.size_label, o.color, o.finish, o.job_name, u.name AS ordered_by,
         COALESCE(SUM(l.qty),0) AS pcs, ROUND(COALESCE(SUM(l.qty*l.len),0)/12,2) AS lf
         FROM o LEFT JOIN l ON l.id=o.id LEFT JOIN users u ON u.id=o.created_by GROUP BY o.id, o.po_number, o.placed_at, o.status,
-        o.supplier_snapshot, o.style_name, o.size_label, o.color, o.trim_color, o.finish, o.job_name, u.name ORDER BY o.placed_at DESC`, p);
+        o.supplier_snapshot, o.style_name, o.size_label, o.color, o.finish, o.job_name, u.name ORDER BY o.placed_at DESC`, p);
     res.set('Content-Type', 'text/csv');
     res.set('Content-Disposition', 'attachment; filename="orders.csv"');
-    res.send(toCsv(['PO', 'Placed', 'Status', 'Supplier', 'Style', 'Size', 'Color', 'Trim color', 'Finish', 'Job', 'Ordered by', 'Pieces', 'Linear ft'],
-      rows.map((r) => [r.po_number, r.placed_at, r.status, r.supplier, r.style_name, r.size_label, r.color, r.trim_color, r.finish, r.job_name, r.ordered_by, r.pcs, r.lf])));
+    res.send(toCsv(['PO', 'Placed', 'Status', 'Supplier', 'Style', 'Size', 'Color', 'Finish', 'Job', 'Ordered by', 'Pieces', 'Linear ft'],
+      rows.map((r) => [r.po_number, r.placed_at, r.status, r.supplier, r.style_name, r.size_label, r.color, r.finish, r.job_name, r.ordered_by, r.pcs, r.lf])));
   } catch (e) { next(e); }
 });
 
@@ -81,12 +81,12 @@ router.get('/lines.csv', async (req, res, next) => {
   try {
     const { where, p } = filters(req.query);
     const rows = await db.all(`${LINES(where)} SELECT o.po_number, o.placed_at, o.supplier_snapshot->>'name' AS supplier, o.style_name, o.size_label,
-        o.color, o.trim_color, o.finish, l.kind, l.part, l.len, l.qty, ROUND(l.qty*l.len/12,2) AS lf
+        o.color, o.finish, l.kind, l.part, l.len, l.qty, ROUND(l.qty*l.len/12,2) AS lf
         FROM l JOIN o ON o.id=l.id ORDER BY o.placed_at DESC, l.kind`, p);
     res.set('Content-Type', 'text/csv');
     res.set('Content-Disposition', 'attachment; filename="order-lines.csv"');
-    res.send(toCsv(['PO', 'Placed', 'Supplier', 'Style', 'Size', 'Color', 'Trim color', 'Finish', 'Type', 'Part', 'Length (in)', 'Length', 'Qty', 'Linear ft'],
-      rows.map((r) => [r.po_number, r.placed_at, r.supplier, r.style_name, r.size_label, r.color, r.trim_color, r.finish, r.kind, r.part, Number(r.len), formatLength(r.len), r.qty, r.lf])));
+    res.send(toCsv(['PO', 'Placed', 'Supplier', 'Style', 'Size', 'Color', 'Finish', 'Type', 'Part', 'Length (in)', 'Length', 'Qty', 'Linear ft'],
+      rows.map((r) => [r.po_number, r.placed_at, r.supplier, r.style_name, r.size_label, r.color, r.finish, r.kind, r.part, Number(r.len), formatLength(r.len), r.qty, r.lf])));
   } catch (e) { next(e); }
 });
 

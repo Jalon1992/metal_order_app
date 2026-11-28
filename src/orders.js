@@ -36,7 +36,7 @@ async function emailOrder(order, settings, sender) {
   const vars = {
     po: order.po_number, company: settings.company_name, company_phone: settings.company_phone,
     supplier: sup.name, supplier_contact: sup.contact_name || sup.name, style: order.style_name, size: order.size_label,
-    color: order.color, trim_color: order.trim_color || order.color, finish: order.finish, job: order.job_name || '',
+    color: order.color, finish: order.finish, job: order.job_name || '',
     user: sender ? sender.name : '', needed_by: order.needed_by ? String(order.needed_by).slice(0, 10) : '',
   };
   const bcc = [];

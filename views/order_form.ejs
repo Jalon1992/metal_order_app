@@ -51,11 +51,9 @@
 
   <div class="card">
     <div class="step"><span class="n">3</span><h2>Color &amp; finish</h2></div>
-    <div class="grid g3">
-      <div class="field"><label for="color">Panel color</label>
+    <div class="grid g2">
+      <div class="field"><label for="color">Color <span class="muted">(panels and trim)</span></label>
         <select name="color" id="color" required><option value="">Select color…</option><% colors.forEach(c => { %><option><%= c %></option><% }) %></select></div>
-      <div class="field"><label for="trim_color">Trim color</label>
-        <select name="trim_color" id="trim_color"><option value="">Same as panel color</option><% colors.forEach(c => { %><option><%= c %></option><% }) %></select></div>
       <div class="field"><label for="finish">Finish</label>
         <select name="finish" id="finish" required><option value="">Select finish…</option><% finishes.forEach(c => { %><option><%= c %></option><% }) %></select></div>
     </div>
@@ -79,7 +77,7 @@
   <td><button type="button" class="linkbtn rm" title="Remove line" aria-label="Remove line">✕</button></td>
 </tr></template>
 
-<script type="application/json" id="data"><%- j({ styles, sizes, suppliers, unit: settings.length_default_unit, draft: draft ? { style_id: draft.style_id, size_id: draft.size_id, supplier_id: draft.supplier_id, color: draft.color, trim_color: draft.trim_color, finish: draft.finish, job_name: draft.job_name, ship_to: draft.ship_to, notes: draft.notes, needed_by: draft.needed_by ? new Date(draft.needed_by).toISOString().slice(0,10) : '', items: draft.items } : null }) %></script>
+<script type="application/json" id="data"><%- j({ styles, sizes, suppliers, unit: settings.length_default_unit, draft: draft ? { style_id: draft.style_id, size_id: draft.size_id, supplier_id: draft.supplier_id, color: draft.color, finish: draft.finish, job_name: draft.job_name, ship_to: draft.ship_to, notes: draft.notes, needed_by: draft.needed_by ? new Date(draft.needed_by).toISOString().slice(0,10) : '', items: draft.items } : null }) %></script>
 <script src="/public/units.js"></script>
 <script src="/public/order.js"></script>
 <%- include('partials/footer') %>

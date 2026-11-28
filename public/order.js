@@ -99,7 +99,7 @@
     styleSel.value = d.style_id || '';
     fillSizes(d.style_id, d.size_id);
     if (d.supplier_id) supSel.value = d.supplier_id;
-    ['color', 'trim_color', 'finish', 'job_name', 'ship_to', 'notes', 'needed_by'].forEach((k) => {
+    ['color', 'finish', 'job_name', 'ship_to', 'notes', 'needed_by'].forEach((k) => {
       const el = $(k); if (!el || d[k] == null) return;
       if (el.tagName === 'SELECT' && d[k] && ![...el.options].some((o) => o.value === d[k])) {
         const o = document.createElement('option'); o.textContent = d[k]; el.appendChild(o);

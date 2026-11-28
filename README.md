@@ -3,7 +3,7 @@
 A web app for ordering shed metal and trim from suppliers.
 
 - **Admin back end:** shed styles → sizes → metal panel and trim lists (length + qty), bulk CSV upload/export, suppliers, users, colors & finishes, company info, PO numbering, email settings.
-- **Ordering:** pick a style and size, and the metal and trim list fills in (you can still edit it). Then pick the supplier, color, trim color and finish, preview the PDF purchase order, and click **Place order**. The PO gets the next number, the PDF is saved, and it's emailed to the supplier with the PDF attached.
+- **Ordering:** pick a style and size, and the metal and trim list fills in (you can still edit it). Then pick the supplier, color and finish, preview the PDF purchase order, and click **Place order**. The PO gets the next number, the PDF is saved, and it's emailed to the supplier with the PDF attached.
 - **History:** every placed PO keeps its original PDF. Search, filter, view, download, resend, mark received/cancelled, or copy it into a new order.
 - **Reports:** order counts, pieces and linear feet by month, supplier, style/size, color/finish, user and part. Export to CSV.
 - **Email:** any SMTP provider (Microsoft 365/Outlook, Google Workspace, Yahoo, Zoho, GoDaddy, your web host, SendGrid, Mailgun, Brevo, SES…) or the Resend HTTPS API.
