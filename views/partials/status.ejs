@@ -1,0 +1,1 @@
+<span class="badge <%= o.status %>"><%= STATUS_LABELS[o.status] || o.status %></span><% if (o.email_status === 'failed' && o.status !== 'cancelled') { %> <span class="badge failed">Email failed</span><% } %>

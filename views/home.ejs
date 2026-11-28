@@ -1,0 +1,33 @@
+<%- include('partials/header') %>
+<div class="page-head">
+  <div><h1>Welcome back, <%= user.name.split(' ')[0] %></h1><div class="muted">Build a purchase order from a shed style and size.</div></div>
+  <a class="btn primary lg" href="/orders/new">+ New order</a>
+</div>
+<div class="grid g4" style="margin-bottom:20px">
+  <div class="stat"><div class="label">Orders this month</div><div class="value"><%= stats.month_orders %></div></div>
+  <div class="stat"><div class="label">Open (sent, not received)</div><div class="value"><%= stats.open_orders %></div></div>
+  <div class="stat"><div class="label">Drafts</div><div class="value"><%= stats.drafts %></div><% if (stats.drafts) { %><div class="sub"><a href="/orders?status=draft">View drafts</a></div><% } %></div>
+  <div class="stat"><div class="label">Email failures</div><div class="value" style="<%= stats.failed ? 'color:var(--bad)' : '' %>"><%= stats.failed %></div><% if (stats.failed) { %><div class="sub">Open the order and click “Resend email”.</div><% } %></div>
+</div>
+<div class="card flush">
+  <div class="card-head"><h2>Recent orders</h2><a href="/orders">All orders →</a></div>
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>PO</th><th>Date</th><th>Style / size</th><th>Color</th><th>Job</th><th>Supplier</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    <% if (!recent.length) { %><tr><td colspan="8" class="empty">No orders yet. <a href="/orders/new">Create your first order</a>.</td></tr><% } %>
+    <% recent.forEach(o => { %>
+      <tr>
+        <td><a href="/orders/<%= o.id %>"><strong><%= o.po_number || 'Draft' %></strong></a></td>
+        <td><%= fmtDate(o.placed_at || o.created_at) %></td>
+        <td><%= o.style_name %> <span class="muted"><%= o.size_label %></span></td>
+        <td><%= o.color || '—' %></td>
+        <td><%= o.job_name || '—' %></td>
+        <td><%= o.supplier_name || o.supplier_live || '—' %></td>
+        <td><%- include('partials/status', { o }) %></td>
+        <td class="num"><% if (o.status !== 'draft') { %><a href="/orders/<%= o.id %>/pdf" target="_blank">PDF</a><% } %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+</div>
+<%- include('partials/footer') %>

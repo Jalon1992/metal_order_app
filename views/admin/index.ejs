@@ -1,0 +1,21 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><h1>Admin</h1><div class="muted">Set up styles, materials, suppliers, users and email.</div></div></div>
+<%- include('_nav') %>
+<div class="grid g3">
+  <a class="stat" href="/admin/styles"><div class="label">Shed styles</div><div class="value"><%= counts.styles %></div><div class="sub"><%= counts.sizes %> sizes · <%= counts.items %> material lines</div></a>
+  <a class="stat" href="/admin/suppliers"><div class="label">Active suppliers</div><div class="value"><%= counts.suppliers %></div></a>
+  <a class="stat" href="/admin/users"><div class="label">Active users</div><div class="value"><%= counts.users %></div></a>
+</div>
+<div class="card" style="margin-top:20px">
+  <h2>Setup checklist</h2>
+  <ol style="margin:0;padding-left:20px;line-height:2">
+    <li><a href="/admin/settings">Company info &amp; PO numbering</a> <%= settings.company_name !== 'My Shed Company' ? '✓' : '' %></li>
+    <li><a href="/admin/settings#email">Email sending</a> <%= (settings.smtp_host || settings.resend_api_key) && settings.mail_from ? '✓' : '— not configured yet' %></li>
+    <li><a href="/admin/suppliers">Add suppliers</a> <%= counts.suppliers ? '✓' : '' %></li>
+    <li><a href="/admin/import">Upload metal &amp; trim lists</a> (CSV) or <a href="/admin/styles">enter them by hand</a> <%= counts.items ? '✓' : '' %></li>
+    <li><a href="/admin/options">Review colors &amp; finishes</a></li>
+    <li><a href="/admin/users">Add users</a></li>
+  </ol>
+</div>
+<style>a.stat:hover{text-decoration:none;border-color:var(--accent)} a.stat{color:inherit}</style>
+<%- include('../partials/footer') %>

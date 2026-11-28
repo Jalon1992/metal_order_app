@@ -1,0 +1,189 @@
+const PDFDocument = require('pdfkit');
+const { formatLength, linearFeet, fmtNum } = require('./units');
+
+const INK = '#1f2933';
+const MUTED = '#6b7785';
+const LINE = '#d5dae0';
+const ACCENT = '#1f4e79';
+const BAND = '#eef2f6';
+
+function fmtDate(d) {
+  if (!d) return '';
+  const dt = d instanceof Date ? d : new Date(d);
+  if (isNaN(dt)) return String(d);
+  return dt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * Build a purchase-order PDF. Returns a Promise<Buffer>.
+ * order: { po_number, placed_at, created_at, supplier_snapshot, style_name, size_label, color, trim_color,
+ *          finish, job_name, ship_to, needed_by, notes, items:[{kind,part,length_in,qty}], ordered_by }
+ */
+function buildPoPdf(order, settings, { draft = false } = {}) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'LETTER', margins: { top: 48, bottom: 56, left: 48, right: 48 }, bufferPages: true,
+      info: { Title: `Purchase Order ${order.po_number || ''}`, Author: settings.company_name } });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const L = doc.page.margins.left;
+    const R = doc.page.width - doc.page.margins.right;
+    const W = R - L;
+    const sup = order.supplier_snapshot || {};
+
+    // ---- Header
+    doc.fillColor(INK).font('Helvetica-Bold').fontSize(18).text(settings.company_name || '', L, 48, { width: W * 0.55 });
+    doc.font('Helvetica').fontSize(9).fillColor(MUTED);
+    const compLines = [settings.company_address, settings.company_phone, settings.company_email].filter(Boolean).join('\n');
+    if (compLines) doc.text(compLines, L, doc.y + 2, { width: W * 0.55 });
+    const headerBottom = doc.y;
+
+    doc.font('Helvetica-Bold').fontSize(20).fillColor(ACCENT).text('PURCHASE ORDER', L + W * 0.5, 48, { width: W * 0.5, align: 'right' });
+    doc.font('Helvetica').fontSize(10).fillColor(INK);
+    const meta = [
+      ['PO #', order.po_number || (draft ? 'Assigned on placement' : '')],
+      ['Date', fmtDate(order.placed_at || order.created_at || new Date())],
+    ];
+    if (order.needed_by) meta.push(['Needed by', fmtDate(order.needed_by)]);
+    if (order.ordered_by) meta.push(['Ordered by', order.ordered_by]);
+    let my = 76;
+    for (const [k, v] of meta) {
+      doc.font('Helvetica').fillColor(MUTED).text(k, L + W * 0.5, my, { width: W * 0.25, align: 'right' });
+      doc.font('Helvetica-Bold').fillColor(INK).text(v, L + W * 0.75 + 6, my, { width: W * 0.25 - 6, align: 'right' });
+      my += 14;
+    }
+
+    let y = Math.max(headerBottom, my) + 14;
+    doc.moveTo(L, y).lineTo(R, y).lineWidth(1.5).strokeColor(ACCENT).stroke();
+    y += 14;
+
+    // ---- Vendor / Ship-to boxes
+    const boxW = (W - 16) / 2;
+    const vendorText = [sup.name, sup.contact_name ? `Attn: ${sup.contact_name}` : '', sup.address, sup.phone, sup.email,
+      sup.account_number ? `Account #: ${sup.account_number}` : ''].filter(Boolean).join('\n');
+    const shipText = [order.job_name ? `Job: ${order.job_name}` : '', order.ship_to || settings.default_ship_to || settings.company_address].filter(Boolean).join('\n');
+    const box = (x, title, body) => {
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text(title.toUpperCase(), x, y, { width: boxW, characterSpacing: 0.6 });
+      doc.font('Helvetica').fontSize(10).fillColor(INK).text(body || '—', x, y + 13, { width: boxW });
+      return doc.y;
+    };
+    const b1 = box(L, 'Vendor', vendorText);
+    const b2 = box(L + boxW + 16, 'Ship to', shipText);
+    y = Math.max(b1, b2) + 16;
+
+    // ---- Order spec band
+    const spec = [
+      ['Style', order.style_name], ['Size', order.size_label], ['Color', order.color],
+      ['Trim color', order.trim_color || order.color], ['Finish', order.finish],
+    ];
+    const cellW = W / spec.length;
+    doc.rect(L, y, W, 40).fill(BAND);
+    spec.forEach(([k, v], i) => {
+      const x = L + i * cellW + 10;
+      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(MUTED).text(k.toUpperCase(), x, y + 8, { width: cellW - 14, characterSpacing: 0.5 });
+      doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(v || '—', x, y + 20, { width: cellW - 14, ellipsis: true, lineBreak: false });
+    });
+    y += 56;
+
+    // ---- Item tables
+    const cols = [
+      { key: 'n', label: '#', w: 28, align: 'left' },
+      { key: 'part', label: 'Part / Description', w: W - 28 - 90 - 60 - 80, align: 'left' },
+      { key: 'len', label: 'Length', w: 90, align: 'right' },
+      { key: 'qty', label: 'Qty', w: 60, align: 'right' },
+      { key: 'lf', label: 'Lin. Ft', w: 80, align: 'right' },
+    ];
+    const bottomLimit = () => doc.page.height - doc.page.margins.bottom - 20;
+    const drawHead = () => {
+      let x = L;
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED);
+      for (const c of cols) { doc.text(c.label.toUpperCase(), x + 4, y, { width: c.w - 8, align: c.align, characterSpacing: 0.4 }); x += c.w; }
+      y += 13;
+      doc.moveTo(L, y).lineTo(R, y).lineWidth(0.8).strokeColor(INK).stroke();
+      y += 5;
+    };
+    const ensure = (h, redrawHead) => {
+      if (y + h > bottomLimit()) { doc.addPage(); y = doc.page.margins.top; if (redrawHead) drawHead(); }
+    };
+
+    const grand = { pieces: 0, lf: 0 };
+    const sections = [['metal', 'Metal Panels'], ['trim', 'Trim & Accessories']];
+    for (const [kind, title] of sections) {
+      const rows = (order.items || []).filter((it) => it.kind === kind && Number(it.qty) > 0);
+      if (!rows.length) continue;
+      ensure(60, false);
+      doc.font('Helvetica-Bold').fontSize(12).fillColor(ACCENT).text(title, L, y);
+      y += 18;
+      drawHead();
+      let pcs = 0, lf = 0;
+      rows.forEach((it, i) => {
+        doc.font('Helvetica').fontSize(10);
+        const h = Math.max(16, doc.heightOfString(it.part || '', { width: cols[1].w - 8 }) + 6);
+        ensure(h, true);
+        if (i % 2 === 1) doc.rect(L, y - 2, W, h).fill('#f7f9fb');
+        const itemLf = it.length_in > 0 ? linearFeet(it.length_in, it.qty) : 0;
+        const vals = { n: String(i + 1), part: it.part || '', len: formatLength(it.length_in) || '—', qty: String(it.qty), lf: itemLf ? fmtNum(itemLf) : '—' };
+        let x = L;
+        for (const c of cols) {
+          doc.font(c.key === 'qty' ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor(c.key === 'n' ? MUTED : INK)
+            .text(vals[c.key], x + 4, y + 2, { width: c.w - 8, align: c.align });
+          x += c.w;
+        }
+        y += h;
+        pcs += Number(it.qty); lf += itemLf;
+      });
+      doc.moveTo(L, y).lineTo(R, y).lineWidth(0.5).strokeColor(LINE).stroke();
+      y += 5;
+      doc.font('Helvetica-Bold').fontSize(10).fillColor(INK);
+      doc.text(`${title} total`, L + 4, y, { width: cols[0].w + cols[1].w + cols[2].w - 8, align: 'right' });
+      doc.text(String(pcs), L + cols[0].w + cols[1].w + cols[2].w + 4, y, { width: cols[3].w - 8, align: 'right' });
+      doc.text(fmtNum(lf), R - cols[4].w + 4, y, { width: cols[4].w - 8, align: 'right' });
+      y += 26;
+      grand.pieces += pcs; grand.lf += lf;
+    }
+
+    ensure(40, false);
+    doc.rect(L, y, W, 26).fill(BAND);
+    doc.font('Helvetica-Bold').fontSize(11).fillColor(INK)
+      .text(`Total pieces: ${grand.pieces}`, L + 10, y + 8, { width: W / 2 })
+      .text(`Total linear feet: ${fmtNum(grand.lf)}`, L + W / 2, y + 8, { width: W / 2 - 10, align: 'right' });
+    y += 42;
+
+    const block = (title, body) => {
+      if (!body) return;
+      doc.font('Helvetica').fontSize(9.5);
+      ensure(doc.heightOfString(body, { width: W }) + 24, false);
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text(title.toUpperCase(), L, y, { characterSpacing: 0.6 });
+      doc.font('Helvetica').fontSize(9.5).fillColor(INK).text(body, L, y + 12, { width: W });
+      y = doc.y + 14;
+    };
+    block('Notes', order.notes);
+    block('Terms', settings.po_terms);
+
+    // ---- Footer / watermark on every page
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i++) {
+      doc.switchToPage(i);
+      const savedBottom = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0; // allow writing in the footer area without triggering a new page
+      if (draft) {
+        doc.save();
+        doc.rotate(-35, { origin: [doc.page.width / 2, doc.page.height / 2] });
+        doc.font('Helvetica-Bold').fontSize(110).fillColor('#c0392b').opacity(0.08)
+          .text('PREVIEW', 0, doc.page.height / 2 - 60, { width: doc.page.width, align: 'center', lineBreak: false });
+        doc.restore();
+        doc.opacity(1);
+      }
+      const fy = doc.page.height - 36;
+      doc.font('Helvetica').fontSize(8).fillColor(MUTED);
+      doc.text(`${settings.company_name || ''}  ·  ${order.po_number || 'PREVIEW'}`, L, fy, { width: W / 2, lineBreak: false });
+      doc.text(`Page ${i - range.start + 1} of ${range.count}`, L + W / 2, fy, { width: W / 2, align: 'right', lineBreak: false });
+      doc.page.margins.bottom = savedBottom;
+    }
+    doc.end();
+  });
+}
+
+module.exports = { buildPoPdf, fmtDate };

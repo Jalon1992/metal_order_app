@@ -1,0 +1,85 @@
+<%- include('partials/header') %>
+<% const j = (x) => JSON.stringify(x).replace(/</g, '\\u003c'); %>
+<div class="page-head">
+  <div><h1><%= draft ? 'Edit order' : 'New purchase order' %></h1><div class="muted">Pick the shed, check the materials, choose color &amp; finish, then preview.</div></div>
+</div>
+<% if (!styles.length) { %>
+  <div class="alert warn">No shed styles are set up yet. <% if (user.role === 'admin') { %><a href="/admin/import">Import metal &amp; trim lists</a> or <a href="/admin/styles">add a style</a>.<% } else { %>Ask an admin to add styles.<% } %></div>
+<% } %>
+<% if (!suppliers.length) { %>
+  <div class="alert warn">No suppliers are configured. <% if (user.role === 'admin') { %><a href="/admin/suppliers/new">Add a supplier</a>.<% } %></div>
+<% } %>
+<form method="post" action="/orders/preview" id="orderForm">
+  <input type="hidden" name="id" value="<%= draft ? draft.id : '' %>">
+  <input type="hidden" name="items_json" id="items_json">
+
+  <div class="card">
+    <div class="step"><span class="n">1</span><h2>Shed style &amp; size</h2></div>
+    <div class="grid g4">
+      <div class="field"><label for="style_id">Style</label>
+        <select name="style_id" id="style_id" required>
+          <option value="">Select a style…</option>
+          <% styles.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+        </select></div>
+      <div class="field"><label for="size_id">Size</label>
+        <select name="size_id" id="size_id" required disabled><option value="">Select a style first</option></select></div>
+      <div class="field"><label for="supplier_id">Supplier</label>
+        <select name="supplier_id" id="supplier_id" required>
+          <option value="">Select supplier…</option>
+          <% suppliers.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+        </select></div>
+      <div class="field"><label for="needed_by">Needed by <span class="muted">(optional)</span></label><input type="date" name="needed_by" id="needed_by"></div>
+    </div>
+    <div class="field" style="margin:0"><label for="job_name">Job / customer / reference <span class="muted">(optional)</span></label><input type="text" name="job_name" id="job_name" placeholder="e.g. Smith – 123 Oak St, or stock build #42"></div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="n">2</span><h2>Materials</h2><span class="muted small" id="srcNote"></span></div>
+    <div id="itemsEmpty" class="empty">Choose a style and size to load its metal and trim list.</div>
+    <div id="itemsWrap" hidden>
+      <% [['metal','Metal panels'],['trim','Trim & accessories']].forEach(([k, label]) => { %>
+      <div class="section-label"><h3 style="margin:0"><%= label %></h3><button type="button" class="btn sm" data-add="<%= k %>">+ Add line</button></div>
+      <div class="table-wrap"><table class="t edit">
+        <thead><tr><th style="width:50%">Part / description</th><th style="width:150px">Length</th><th style="width:100px">Qty</th><th class="num" style="width:100px">Lin. ft</th><th style="width:40px"></th></tr></thead>
+        <tbody id="tbody-<%= k %>"></tbody>
+        <tfoot><tr><td colspan="2" class="num">Total</td><td class="num" id="pcs-<%= k %>">0</td><td class="num" id="lf-<%= k %>">0.0</td><td></td></tr></tfoot>
+      </table></div>
+      <% }) %>
+      <div class="hint">Lengths accept 12' 6", 12'6", 150", 12.5' or a plain number (<%= settings.length_default_unit === 'ft' ? 'feet' : 'inches' %>). Set qty to 0 to leave a line off the PO.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="n">3</span><h2>Color &amp; finish</h2></div>
+    <div class="grid g3">
+      <div class="field"><label for="color">Panel color</label>
+        <select name="color" id="color" required><option value="">Select color…</option><% colors.forEach(c => { %><option><%= c %></option><% }) %></select></div>
+      <div class="field"><label for="trim_color">Trim color</label>
+        <select name="trim_color" id="trim_color"><option value="">Same as panel color</option><% colors.forEach(c => { %><option><%= c %></option><% }) %></select></div>
+      <div class="field"><label for="finish">Finish</label>
+        <select name="finish" id="finish" required><option value="">Select finish…</option><% finishes.forEach(c => { %><option><%= c %></option><% }) %></select></div>
+    </div>
+    <div class="grid g2">
+      <div class="field"><label for="ship_to">Ship to <span class="muted">(blank = <%= settings.default_ship_to ? 'default ship-to' : 'company address' %>)</span></label><textarea name="ship_to" id="ship_to" placeholder="<%= settings.default_ship_to || settings.company_address %>"></textarea></div>
+      <div class="field"><label for="notes">Notes to supplier</label><textarea name="notes" id="notes" placeholder="Delivery instructions, special requests…"></textarea></div>
+    </div>
+  </div>
+
+  <div class="sticky-actions">
+    <% if (draft) { %><a class="btn" href="/orders/<%= draft.id %>/preview">Cancel edits</a><% } %>
+    <button class="btn primary lg" type="submit">Preview purchase order →</button>
+  </div>
+</form>
+
+<template id="rowTpl"><tr>
+  <td><input type="text" class="part" required></td>
+  <td><input type="text" class="len" placeholder="e.g. 10' 6&quot;"></td>
+  <td><input type="number" class="qty" min="0" step="1"></td>
+  <td class="num lf">—</td>
+  <td><button type="button" class="linkbtn rm" title="Remove line" aria-label="Remove line">✕</button></td>
+</tr></template>
+
+<script type="application/json" id="data"><%- j({ styles, sizes, suppliers, unit: settings.length_default_unit, draft: draft ? { style_id: draft.style_id, size_id: draft.size_id, supplier_id: draft.supplier_id, color: draft.color, trim_color: draft.trim_color, finish: draft.finish, job_name: draft.job_name, ship_to: draft.ship_to, notes: draft.notes, needed_by: draft.needed_by ? new Date(draft.needed_by).toISOString().slice(0,10) : '', items: draft.items } : null }) %></script>
+<script src="/public/units.js"></script>
+<script src="/public/order.js"></script>
+<%- include('partials/footer') %>

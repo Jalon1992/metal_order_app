@@ -1,0 +1,28 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><h1>Users</h1><div class="muted"><strong>Admins</strong> manage the back end. <strong>Users</strong> can place orders and view orders &amp; reports.</div></div></div>
+<%- include('_nav') %>
+<div class="grid" style="grid-template-columns:minmax(0,1fr) 320px;align-items:start">
+  <% users.forEach(u => { %><form method="post" action="/admin/users/<%= u.id %>" id="u<%= u.id %>"></form><% }) %>
+  <div class="card flush"><div class="table-wrap"><table class="t edit">
+    <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Active</th><th>Reset password</th><th></th></tr></thead>
+    <tbody>
+    <% users.forEach(u => { %><tr>
+      <td><input form="u<%= u.id %>" type="text" name="name" value="<%= u.name %>" required></td>
+      <td><input form="u<%= u.id %>" type="email" name="email" value="<%= u.email %>" required></td>
+      <td><select form="u<%= u.id %>" name="role"><option value="user">User</option><option value="admin" <%= u.role === 'admin' ? 'selected' : '' %>>Admin</option></select></td>
+      <td style="text-align:center"><input form="u<%= u.id %>" type="checkbox" name="active" <%= u.active ? 'checked' : '' %>></td>
+      <td><input form="u<%= u.id %>" type="password" name="password" placeholder="leave blank" autocomplete="new-password"></td>
+      <td><button form="u<%= u.id %>" class="btn sm">Save</button></td>
+    </tr><% }) %>
+    </tbody></table></div></div>
+  <form class="card" method="post" action="/admin/users">
+    <h2>Add user</h2>
+    <div class="field"><label>Name</label><input type="text" name="name" required></div>
+    <div class="field"><label>Email</label><input type="email" name="email" required></div>
+    <div class="field"><label>Temporary password</label><input type="text" name="password" minlength="8" required><div class="hint">At least 8 characters. They can change it under their name → My account.</div></div>
+    <div class="field"><label>Role</label><select name="role"><option value="user">User – place orders</option><option value="admin">Admin – full access</option></select></div>
+    <button class="btn primary">Add user</button>
+  </form>
+</div>
+<style>@media (max-width: 860px) { .grid[style] { grid-template-columns: 1fr !important; } }</style>
+<%- include('../partials/footer') %>

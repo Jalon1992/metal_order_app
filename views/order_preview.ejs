@@ -1,0 +1,52 @@
+<%- include('partials/header') %>
+<%
+  const metal = order.items.filter(i => i.kind === 'metal' && i.qty > 0), trim = order.items.filter(i => i.kind === 'trim' && i.qty > 0);
+  const sum = (l) => l.reduce((a, i) => a + i.qty, 0), lf = (l) => l.reduce((a, i) => a + i.qty * i.length_in / 12, 0);
+  const sup = order.supplier_snapshot || {};
+%>
+<div class="page-head">
+  <div><h1>Preview purchase order</h1><div class="muted">Check everything below. Nothing is sent until you click <strong>Place order</strong>.</div></div>
+  <div class="actions">
+    <a class="btn" href="/orders/new?draft=<%= order.id %>">← Edit order</a>
+    <form method="post" action="/orders/<%= order.id %>/delete" class="inline-form" onsubmit="return confirm('Discard this draft?')"><button class="btn danger">Discard</button></form>
+  </div>
+</div>
+<% if (problems.length) { %><div class="alert warn"><strong>Fix before placing:</strong><ul><% problems.forEach(p => { %><li><%= p %></li><% }) %></ul></div><% } %>
+<div class="grid" style="grid-template-columns: minmax(0,340px) minmax(0,1fr); align-items:start">
+  <div>
+    <div class="card">
+      <h3>Order</h3>
+      <dl class="kv">
+        <dt>PO #</dt><dd><%= peek %> <span class="muted small">(assigned when placed)</span></dd>
+        <dt>Style</dt><dd><%= order.style_name %></dd>
+        <dt>Size</dt><dd><%= order.size_label %></dd>
+        <dt>Color</dt><dd><%= order.color || '—' %></dd>
+        <dt>Trim color</dt><dd><%= order.trim_color || order.color || '—' %></dd>
+        <dt>Finish</dt><dd><%= order.finish || '—' %></dd>
+        <% if (order.job_name) { %><dt>Job</dt><dd><%= order.job_name %></dd><% } %>
+        <% if (order.needed_by) { %><dt>Needed by</dt><dd><%= fmtDate(order.needed_by) %></dd><% } %>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>Sending to</h3>
+      <div><strong><%= sup.name || '—' %></strong></div>
+      <div><%= sup.email || 'No email on file' %></div>
+      <% if (sup.cc) { %><div class="muted small">CC: <%= sup.cc %></div><% } %>
+      <% if (settings.bcc_company === 'true' && settings.company_email) { %><div class="muted small">BCC: <%= settings.company_email %></div><% } %>
+    </div>
+    <div class="card">
+      <h3>Totals</h3>
+      <dl class="kv">
+        <dt>Metal</dt><dd><%= sum(metal) %> pcs · <%= fmtNum(lf(metal)) %> lf</dd>
+        <dt>Trim</dt><dd><%= sum(trim) %> pcs · <%= fmtNum(lf(trim)) %> lf</dd>
+      </dl>
+    </div>
+    <form method="post" action="/orders/<%= order.id %>/place" onsubmit="const b=this.querySelector('button');setTimeout(()=>{b.disabled=true;b.textContent='Placing order…'},0)">
+      <button class="btn go lg" style="width:100%;justify-content:center" <%= problems.length ? 'disabled' : '' %>>✓ Place order &amp; email supplier</button>
+    </form>
+  </div>
+  <div><iframe class="pdf-frame" src="/orders/<%= order.id %>/pdf#view=FitH" title="PO preview"></iframe>
+    <div class="small muted" style="margin-top:6px">PDF not showing? <a href="/orders/<%= order.id %>/pdf" target="_blank">Open the preview in a new tab</a>.</div></div>
+</div>
+<style>@media (max-width: 860px) { .grid[style] { grid-template-columns: 1fr !important; } }</style>
+<%- include('partials/footer') %>

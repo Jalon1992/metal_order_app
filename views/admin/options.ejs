@@ -1,0 +1,27 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><h1>Colors &amp; finishes</h1><div class="muted">Choices shown on the order form.</div></div></div>
+<%- include('_nav') %>
+<div class="grid g2" style="align-items:start">
+<% [['color','Colors',colors],['finish','Finishes',finishes]].forEach(([type, label, list]) => { %>
+  <div>
+    <% list.forEach(o => { %><form method="post" action="/admin/options/<%= o.id %>" id="o<%= o.id %>"></form><% }) %>
+    <div class="card flush"><h2><%= label %></h2><div class="table-wrap"><table class="t edit">
+      <thead><tr><th>Name</th><th style="width:80px">Sort</th><th style="width:60px">Show</th><th style="width:130px"></th></tr></thead>
+      <tbody>
+      <% if (!list.length) { %><tr><td colspan="4" class="empty">None yet</td></tr><% } %>
+      <% list.forEach(o => { %><tr>
+        <td><input form="o<%= o.id %>" type="text" name="name" value="<%= o.name %>"></td>
+        <td><input form="o<%= o.id %>" type="number" name="sort" value="<%= o.sort %>"></td>
+        <td style="text-align:center"><input form="o<%= o.id %>" type="checkbox" name="active" <%= o.active ? 'checked' : '' %>></td>
+        <td><button form="o<%= o.id %>" class="btn sm">Save</button> <button form="o<%= o.id %>" class="btn sm danger" name="action" value="delete" onclick="return confirm('Delete?')">✕</button></td>
+      </tr><% }) %>
+      </tbody></table></div></div>
+    <form class="card" method="post" action="/admin/options">
+      <input type="hidden" name="type" value="<%= type %>">
+      <div class="field"><label>Add <%= label.toLowerCase() %></label><textarea name="names" rows="3" placeholder="One per line"></textarea></div>
+      <button class="btn primary">Add</button>
+    </form>
+  </div>
+<% }) %>
+</div>
+<%- include('../partials/footer') %>

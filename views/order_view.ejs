@@ -1,0 +1,47 @@
+<%- include('partials/header') %>
+<% const sup = order.supplier_snapshot || {}; %>
+<div class="page-head">
+  <div><h1><%= order.po_number %> <%- include('partials/status', { o: order }) %></h1>
+    <div class="muted"><%= order.style_name %> <%= order.size_label %> · <%= order.color %> / <%= order.finish %> · placed <%= fmtDateTime(order.placed_at) %> by <%= order.created_by_name || 'unknown' %></div></div>
+  <div class="actions">
+    <a class="btn" href="/orders/<%= order.id %>/pdf?download=1">⇩ Download PDF</a>
+    <form method="post" action="/orders/<%= order.id %>/resend" class="inline-form" onsubmit="return confirm('Email this PO to the supplier again?')"><button class="btn">✉ <%= order.email_status === 'sent' ? 'Resend email' : 'Send email' %></button></form>
+    <form method="post" action="/orders/<%= order.id %>/duplicate" class="inline-form"><button class="btn">⧉ Reorder / copy</button></form>
+  </div>
+</div>
+<% if (order.email_status === 'failed') { %><div class="alert error"><strong>Email was not delivered:</strong> <%= order.email_error %><% if (user.role === 'admin') { %> — check <a href="/admin/settings#email">email settings</a>.<% } %></div><% } %>
+<div class="grid" style="grid-template-columns: minmax(0,340px) minmax(0,1fr); align-items:start">
+  <div>
+    <div class="card">
+      <h3>Supplier</h3>
+      <div><strong><%= sup.name %></strong></div>
+      <div><%= sup.email %></div>
+      <% if (order.emailed_at) { %><div class="muted small">Emailed <%= fmtDateTime(order.emailed_at) %> to <%= order.email_to %></div><% } %>
+    </div>
+    <div class="card">
+      <h3>Details</h3>
+      <dl class="kv">
+        <dt>Style</dt><dd><%= order.style_name %></dd><dt>Size</dt><dd><%= order.size_label %></dd>
+        <dt>Color</dt><dd><%= order.color %></dd><dt>Trim color</dt><dd><%= order.trim_color || order.color %></dd>
+        <dt>Finish</dt><dd><%= order.finish %></dd>
+        <% if (order.job_name) { %><dt>Job</dt><dd><%= order.job_name %></dd><% } %>
+        <% if (order.needed_by) { %><dt>Needed by</dt><dd><%= fmtDate(order.needed_by) %></dd><% } %>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>Status</h3>
+      <form method="post" action="/orders/<%= order.id %>/status" class="inline">
+        <select name="status">
+          <% ['sent','received','cancelled'].concat(order.status === 'placed' ? ['placed'] : []).forEach(s => { if (s === 'cancelled' && user.role !== 'admin') return; %><option value="<%= s %>" <%= order.status === s ? 'selected' : '' %>><%= STATUS_LABELS[s] %></option><% }) %>
+        </select>
+        <button class="btn">Update</button>
+      </form>
+      <% if (user.role === 'admin') { %>
+      <form method="post" action="/orders/<%= order.id %>/delete" style="margin-top:14px" onsubmit="return confirm('Permanently delete this order and its PDF? This cannot be undone.')"><button class="linkbtn" style="color:var(--bad)">Delete order permanently</button></form>
+      <% } %>
+    </div>
+  </div>
+  <div><iframe class="pdf-frame" src="/orders/<%= order.id %>/pdf#view=FitH" title="<%= order.po_number %>"></iframe></div>
+</div>
+<style>@media (max-width: 860px) { .grid[style] { grid-template-columns: 1fr !important; } }</style>
+<%- include('partials/footer') %>

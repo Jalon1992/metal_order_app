@@ -1,0 +1,15 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><h1>Suppliers</h1><div class="muted">Where purchase orders get emailed.</div></div><a class="btn primary" href="/admin/suppliers/new">+ Add supplier</a></div>
+<%- include('_nav') %>
+<div class="card flush"><div class="table-wrap"><table class="t">
+  <thead><tr><th>Supplier</th><th>Contact</th><th>PO email</th><th>CC</th><th>Phone</th><th class="num">Orders</th><th>Status</th></tr></thead>
+  <tbody>
+  <% if (!suppliers.length) { %><tr><td colspan="7" class="empty">No suppliers yet. <a href="/admin/suppliers/new">Add one</a>.</td></tr><% } %>
+  <% suppliers.forEach(s => { %><tr>
+    <td><a href="/admin/suppliers/<%= s.id %>"><strong><%= s.name %></strong></a> <% if (s.is_default) { %><span class="badge sent">Default</span><% } %></td>
+    <td><%= s.contact_name || '' %></td><td><%= s.email %></td><td class="small"><%= s.cc || '' %></td><td><%= s.phone || '' %></td>
+    <td class="num"><%= s.n_orders %></td>
+    <td><span class="badge <%= s.active ? 'received' : '' %>"><%= s.active ? 'Active' : 'Inactive' %></span></td>
+  </tr><% }) %>
+  </tbody></table></div></div>
+<%- include('../partials/footer') %>

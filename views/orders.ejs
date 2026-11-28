@@ -1,0 +1,48 @@
+<%- include('partials/header') %>
+<% const qstr = (extra) => new URLSearchParams(Object.assign({}, qs, extra)).toString(); %>
+<div class="page-head">
+  <div><h1>Purchase orders</h1><div class="muted"><%= total %> <%= qs.status === 'draft' ? 'draft' : 'order' %><%= total === 1 ? '' : 's' %> · every placed PO keeps its original PDF</div></div>
+  <a class="btn primary" href="/orders/new">+ New order</a>
+</div>
+<form class="filters" method="get">
+  <div class="field"><label>Search</label><input type="text" name="q" value="<%= qs.q || '' %>" placeholder="PO, job, color…"></div>
+  <div class="field"><label>Status</label><select name="status">
+    <option value="">All placed</option>
+    <% Object.entries(STATUS_LABELS).forEach(([k, v]) => { %><option value="<%= k %>" <%= qs.status === k ? 'selected' : '' %>><%= v %></option><% }) %>
+  </select></div>
+  <div class="field"><label>Supplier</label><select name="supplier"><option value="">All</option><% suppliers.forEach(s => { %><option value="<%= s.id %>" <%= String(qs.supplier) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
+  <div class="field"><label>Style</label><select name="style"><option value="">All</option><% styles.forEach(s => { %><option value="<%= s.id %>" <%= String(qs.style) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
+  <div class="field"><label>From</label><input type="date" name="from" value="<%= qs.from || '' %>"></div>
+  <div class="field"><label>To</label><input type="date" name="to" value="<%= qs.to || '' %>"></div>
+  <button class="btn primary">Filter</button>
+  <a class="btn" href="/orders">Reset</a>
+</form>
+<div class="card flush"><div class="table-wrap"><table class="t">
+  <thead><tr><th>PO</th><th>Date</th><th>Supplier</th><th>Style</th><th>Size</th><th>Color / finish</th><th>Job</th><th class="num">Pieces</th><th class="num">Lin. ft</th><th>By</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  <% if (!orders.length) { %><tr><td colspan="12" class="empty">No orders match these filters.</td></tr><% } %>
+  <% orders.forEach(o => { %>
+  <tr>
+    <td><a href="/orders/<%= o.id %>"><strong><%= o.po_number || 'Draft #' + o.id %></strong></a></td>
+    <td><%= fmtDate(o.placed_at || o.created_at) %></td>
+    <td><%= o.supplier_name || '—' %></td>
+    <td><%= o.style_name %></td>
+    <td><%= o.size_label %></td>
+    <td><%= o.color || '—' %><% if (o.trim_color && o.trim_color !== o.color) { %> <span class="muted">/ trim <%= o.trim_color %></span><% } %><div class="muted small"><%= o.finish %></div></td>
+    <td><%= o.job_name || '' %></td>
+    <td class="num"><%= o.pieces %></td>
+    <td class="num"><%= fmtNum(o.lf) %></td>
+    <td class="small"><%= o.created_by_name || '' %></td>
+    <td><%- include('partials/status', { o }) %></td>
+    <td class="num"><% if (o.status === 'draft') { %><a href="/orders/<%= o.id %>/preview">Open</a><% } else { %><a href="/orders/<%= o.id %>/pdf" target="_blank">View PDF</a><% } %></td>
+  </tr>
+  <% }) %>
+  </tbody>
+</table></div>
+<% if (pages > 1) { %><div class="pager">
+  <% if (page > 1) { %><a class="btn sm" href="?<%= qstr({ page: page - 1 }) %>">← Prev</a><% } %>
+  <span class="muted" style="padding:4px 8px">Page <%= page %> of <%= pages %></span>
+  <% if (page < pages) { %><a class="btn sm" href="?<%= qstr({ page: page + 1 }) %>">Next →</a><% } %>
+</div><% } %>
+</div>
+<%- include('partials/footer') %>

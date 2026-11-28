@@ -1,0 +1,61 @@
+<%- include('../partials/header') %>
+<% const env = (k) => s._env[k] ? 'disabled title="Set by environment variable"' : ''; const envNote = (k) => s._env[k] ? '<div class="hint">🔒 Set by a Railway environment variable.</div>' : ''; %>
+<div class="page-head"><div><h1>Settings</h1></div></div>
+<%- include('_nav') %>
+<form method="post" action="/admin/settings">
+<div class="grid g2" style="align-items:start">
+  <div class="card">
+    <h2>Company (printed on every PO)</h2>
+    <div class="field"><label>Company name</label><input type="text" name="company_name" value="<%= s.company_name %>"></div>
+    <div class="field"><label>Address</label><textarea name="company_address" rows="3"><%= s.company_address %></textarea></div>
+    <div class="grid g2">
+      <div class="field"><label>Phone</label><input type="text" name="company_phone" value="<%= s.company_phone %>"></div>
+      <div class="field"><label>Company email</label><input type="email" name="company_email" value="<%= s.company_email %>"><div class="hint">Used as reply-to and for BCC copies.</div></div>
+    </div>
+    <div class="field"><label>Default ship-to address</label><textarea name="default_ship_to" rows="3" placeholder="Leave blank to use the company address"><%= s.default_ship_to %></textarea></div>
+    <div class="field"><label>Terms / footer text on PO</label><textarea name="po_terms" rows="3"><%= s.po_terms %></textarea></div>
+    <h2 style="margin-top:22px">PO numbering &amp; units</h2>
+    <div class="grid g2">
+      <div class="field"><label>PO prefix</label><input type="text" name="po_prefix" value="<%= s.po_prefix %>"></div>
+      <div class="field"><label>Next PO number</label><input type="text" name="po_next" value="<%= s.po_next %>" inputmode="numeric"><div class="hint">Next PO will be <strong><%= s.po_prefix %><%= s.po_next %></strong></div></div>
+    </div>
+    <div class="field"><label>Plain-number lengths mean</label><select name="length_default_unit"><option value="in">Inches (126 = 10' 6")</option><option value="ft" <%= s.length_default_unit === 'ft' ? 'selected' : '' %>>Feet (10.5 = 10' 6")</option></select></div>
+  </div>
+
+  <div class="card" id="email">
+    <h2>Email sending</h2>
+    <p class="muted small" style="margin-top:0">Works with any email provider that offers SMTP – Microsoft 365 / Outlook, Google Workspace, Yahoo, Zoho, GoDaddy, Namecheap, your web host, SendGrid, Mailgun, Brevo, Amazon SES, etc. Or use the Resend HTTPS API if your host blocks SMTP ports.</p>
+    <div class="field"><label>Provider</label><select name="email_provider" id="prov" <%- env('email_provider') %>>
+      <option value="smtp">SMTP (any email provider)</option><option value="resend" <%= s.email_provider === 'resend' ? 'selected' : '' %>>Resend (HTTPS API)</option></select><%- envNote('email_provider') %></div>
+    <div class="field"><label>From address</label><input type="text" name="mail_from" value="<%= s.mail_from %>" placeholder='Orders &lt;orders@yourcompany.com&gt;' <%- env('mail_from') %>><%- envNote('mail_from') %><div class="hint">Must be an address your mail account/domain is allowed to send as.</div></div>
+    <div id="smtpBox">
+      <div class="grid g2">
+        <div class="field"><label>SMTP host</label><input type="text" name="smtp_host" value="<%= s.smtp_host %>" placeholder="smtp.office365.com" <%- env('smtp_host') %>><%- envNote('smtp_host') %></div>
+        <div class="field"><label>Port</label><input type="text" name="smtp_port" value="<%= s.smtp_port %>" <%- env('smtp_port') %>><%- envNote('smtp_port') %><div class="hint">587 (STARTTLS) or 465 (SSL)</div></div>
+        <div class="field"><label>Username</label><input type="text" name="smtp_user" value="<%= s.smtp_user %>" autocomplete="off" <%- env('smtp_user') %>><%- envNote('smtp_user') %></div>
+        <div class="field"><label>Password / app password</label><input type="password" name="smtp_pass" placeholder="<%= s.smtp_pass ? '•••••••• (saved – leave blank to keep)' : '' %>" autocomplete="new-password" <%- env('smtp_pass') %>><%- envNote('smtp_pass') %></div>
+      </div>
+      <div class="field"><label class="check"><input type="checkbox" name="smtp_secure" <%= s.smtp_secure === 'true' ? 'checked' : '' %> <%- env('smtp_secure') %>> Use SSL (port 465)</label></div>
+    </div>
+    <div id="resendBox">
+      <div class="field"><label>Resend API key</label><input type="password" name="resend_api_key" placeholder="<%= s.resend_api_key ? '•••••••• (saved – leave blank to keep)' : 're_…' %>" autocomplete="new-password" <%- env('resend_api_key') %>><%- envNote('resend_api_key') %></div>
+    </div>
+    <div class="field"><label class="check"><input type="checkbox" name="bcc_company" <%= s.bcc_company === 'true' ? 'checked' : '' %>> BCC the company email on every PO</label></div>
+    <div class="field"><label>Email subject</label><input type="text" name="email_subject" value="<%= s.email_subject %>"></div>
+    <div class="field"><label>Email message</label><textarea name="email_body" rows="8"><%= s.email_body %></textarea>
+      <div class="hint">Placeholders: {po} {company} {company_phone} {supplier} {supplier_contact} {style} {size} {color} {trim_color} {finish} {job} {needed_by} {user}</div></div>
+  </div>
+</div>
+<div class="sticky-actions"><button class="btn primary lg">Save settings</button></div>
+</form>
+<form class="card" method="post" action="/admin/settings/test-email" style="max-width:560px">
+  <h2>Send a test email</h2>
+  <p class="muted small" style="margin-top:0">Save settings first, then send a test.</p>
+  <div class="inline"><input type="email" name="to" value="<%= user.email %>" required><button class="btn">Send test</button></div>
+</form>
+<script>
+const prov = document.getElementById('prov');
+const sync = () => { document.getElementById('smtpBox').hidden = prov.value !== 'smtp'; document.getElementById('resendBox').hidden = prov.value !== 'resend'; };
+prov.addEventListener('change', sync); sync();
+</script>
+<%- include('../partials/footer') %>

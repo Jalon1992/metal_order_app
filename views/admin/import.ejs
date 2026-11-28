@@ -1,0 +1,47 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><h1>Import / export materials</h1><div class="muted">Upload metal lengths &amp; quantities and trim per style and size from a spreadsheet (CSV).</div></div></div>
+<%- include('_nav') %>
+<% if (result) { %>
+  <div class="alert <%= result.aborted ? 'error' : (result.errors.length ? 'warn' : 'ok') %>">
+    <% if (result.aborted) { %><strong>Nothing was imported</strong> – <%= result.errors.length %> row(s) have problems. Fix them, or tick “skip bad rows”.
+    <% } else { %><strong>Imported <%= result.inserted %> of <%= result.total %> rows.</strong> <%= result.createdStyles %> new style(s), <%= result.createdSizes %> new size(s).<% } %>
+    <% if (result.errors.length) { %><ul><% result.errors.slice(0, 30).forEach(e => { %><li><%= e %></li><% }) %><% if (result.errors.length > 30) { %><li>…and <%= result.errors.length - 30 %> more</li><% } %></ul><% } %>
+  </div>
+<% } %>
+<div class="grid g2" style="align-items:start">
+  <form class="card" method="post" action="/admin/import" enctype="multipart/form-data">
+    <h2>Upload CSV</h2>
+    <div class="field"><label>CSV file</label><input type="file" name="file" accept=".csv,text/csv" required><div class="hint">In Excel / Google Sheets use File → Save as / Download → CSV.</div></div>
+    <div class="field"><label>Style</label><select name="style_id">
+      <option value="">Use the “style” column in the file</option>
+      <% styles.forEach(s => { %><option value="<%= s.id %>" <%= String(selected) === String(s.id) ? 'selected' : '' %>>All rows are: <%= s.name %></option><% }) %>
+    </select></div>
+    <div class="field"><label>Mode</label>
+      <label class="check"><input type="radio" name="mode" value="replace" checked> Replace the lists for sizes in the file</label>
+      <label class="check"><input type="radio" name="mode" value="append"> Add to existing lists</label></div>
+    <div class="field"><label>Plain-number lengths are in</label><select name="unit"><option value="in">Inches</option><option value="ft">Feet</option></select></div>
+    <div class="field"><label class="check"><input type="checkbox" name="skip_errors" value="1"> Skip bad rows and import the rest</label></div>
+    <button class="btn primary">Upload &amp; import</button>
+  </form>
+  <div>
+    <div class="card">
+      <h2>File format</h2>
+      <p class="muted" style="margin-top:0">One row per part. Header row required. Styles and sizes that don't exist are created automatically.</p>
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>style</th><th>size</th><th>type</th><th>part</th><th>length</th><th>qty</th></tr></thead>
+        <tbody>
+          <tr><td>Lofted Barn</td><td>10x12</td><td>metal</td><td>29ga roof panel</td><td>12' 6"</td><td>14</td></tr>
+          <tr><td>Lofted Barn</td><td>10x12</td><td>trim</td><td>Ridge cap</td><td>10' 6"</td><td>2</td></tr>
+          <tr><td>Lofted Barn</td><td>10x12</td><td>trim</td><td>Screws (bag)</td><td></td><td>2</td></tr>
+        </tbody></table></div>
+      <p class="small muted"><strong>type</strong> = metal or trim. <strong>length</strong> accepts 12' 6", 150", 12.5' etc. Column names like <em>description</em>, <em>quantity</em>, <em>category</em> also work.</p>
+      <a class="btn" href="/admin/import/template.csv">⇩ Download template</a>
+    </div>
+    <div class="card">
+      <h2>Export</h2>
+      <p class="muted" style="margin-top:0">Download every style's materials in the same format – edit in a spreadsheet and re-upload, or keep as a backup.</p>
+      <a class="btn" href="/admin/export.csv">⇩ Export all materials</a>
+    </div>
+  </div>
+</div>
+<%- include('../partials/footer') %>

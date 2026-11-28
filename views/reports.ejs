@@ -1,0 +1,111 @@
+<%- include('partials/header') %>
+<%
+  const qstr = new URLSearchParams(Object.fromEntries(Object.entries(qs).filter(([k, v]) => v && k !== 'page'))).toString();
+  const maxOrders = Math.max(1, ...monthly.map(m => m.orders));
+  const monthName = (m) => new Date(m + '-01T00:00:00Z').toLocaleDateString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  const supMax = Math.max(1, ...bySupplier.map(s => s.orders));
+%>
+<div class="page-head">
+  <div><h1>Reports</h1><div class="muted">Placed, sent and received orders (drafts and cancelled excluded).</div></div>
+  <div class="actions">
+    <a class="btn" href="/reports/orders.csv?<%= qstr %>">⇩ Orders CSV</a>
+    <a class="btn" href="/reports/lines.csv?<%= qstr %>">⇩ Line items CSV</a>
+    <button class="btn" onclick="window.print()">⎙ Print</button>
+  </div>
+</div>
+<form class="filters no-print" method="get">
+  <div class="field"><label>From</label><input type="date" name="from" value="<%= qs.from || '' %>"></div>
+  <div class="field"><label>To</label><input type="date" name="to" value="<%= qs.to || '' %>"></div>
+  <div class="field"><label>Supplier</label><select name="supplier"><option value="">All</option><% suppliers.forEach(s => { %><option value="<%= s.id %>" <%= String(qs.supplier) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
+  <div class="field"><label>Style</label><select name="style"><option value="">All</option><% styles.forEach(s => { %><option value="<%= s.id %>" <%= String(qs.style) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
+  <div class="field"><label>Ordered by</label><select name="user"><option value="">Anyone</option><% users.forEach(s => { %><option value="<%= s.id %>" <%= String(qs.user) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
+  <button class="btn primary">Apply</button>
+  <a class="btn" href="/reports?from=">All time</a>
+</form>
+
+<div class="grid g4" style="margin-bottom:20px">
+  <div class="stat"><div class="label">Purchase orders</div><div class="value"><%= totals.orders %></div></div>
+  <div class="stat"><div class="label">Metal panels</div><div class="value"><%= totals.metal_pcs.toLocaleString() %> <span class="small muted">pcs</span></div><div class="sub"><%= fmtNum(totals.metal_lf, 0) %> linear ft</div></div>
+  <div class="stat"><div class="label">Trim</div><div class="value"><%= totals.trim_pcs.toLocaleString() %> <span class="small muted">pcs</span></div><div class="sub"><%= fmtNum(totals.trim_lf, 0) %> linear ft</div></div>
+  <div class="stat"><div class="label">Avg. linear ft / order</div><div class="value"><%= totals.orders ? fmtNum((Number(totals.metal_lf) + Number(totals.trim_lf)) / totals.orders, 0) : '—' %></div></div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Orders per month</h2></div>
+  <% if (!monthly.length) { %><div class="empty">No orders in this period.</div><% } else { %>
+  <div class="chart" id="monthChart">
+    <div class="bars">
+      <% monthly.forEach(m => { %>
+      <div class="bar-col" data-tip="<%= monthName(m.m) %>: <%= m.orders %> order<%= m.orders === 1 ? '' : 's' %> · <%= fmtNum(m.lf, 0) %> lf">
+        <span class="v"><%= m.orders %></span>
+        <div class="bar" style="height: <%= (m.orders / maxOrders * 85).toFixed(1) %>%"></div>
+      </div>
+      <% }) %>
+    </div>
+    <div class="bar-labels"><% monthly.forEach(m => { %><span><%= monthName(m.m) %></span><% }) %></div>
+    <div class="tip" id="tip"></div>
+  </div>
+  <% } %>
+</div>
+
+<div class="grid g2">
+  <div class="card flush">
+    <h2>By supplier</h2>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Supplier</th><th class="num">Orders</th><th></th><th class="num">Pieces</th><th class="num">Lin. ft</th><th>Last order</th></tr></thead>
+      <tbody><% if (!bySupplier.length) { %><tr><td colspan="6" class="empty">No data</td></tr><% } %>
+      <% bySupplier.forEach(s => { %><tr><td><%= s.name %></td><td class="num"><%= s.orders %></td><td><div class="meter"><i style="width:<%= (s.orders / supMax * 100).toFixed(0) %>%"></i></div></td><td class="num"><%= s.pcs.toLocaleString() %></td><td class="num"><%= fmtNum(s.lf, 0) %></td><td class="small"><%= fmtDate(s.last) %></td></tr><% }) %>
+      </tbody></table></div>
+  </div>
+  <div class="card flush">
+    <h2>By style &amp; size</h2>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Style</th><th>Size</th><th class="num">Orders</th></tr></thead>
+      <tbody><% if (!byStyle.length) { %><tr><td colspan="3" class="empty">No data</td></tr><% } %>
+      <% byStyle.forEach(s => { %><tr><td><%= s.style_name %></td><td><%= s.size_label %></td><td class="num"><%= s.orders %></td></tr><% }) %>
+      </tbody></table></div>
+  </div>
+  <div class="card flush">
+    <h2>By color &amp; finish</h2>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Color</th><th>Finish</th><th class="num">Orders</th></tr></thead>
+      <tbody><% if (!byColor.length) { %><tr><td colspan="3" class="empty">No data</td></tr><% } %>
+      <% byColor.forEach(s => { %><tr><td><%= s.color %></td><td><%= s.finish %></td><td class="num"><%= s.orders %></td></tr><% }) %>
+      </tbody></table></div>
+  </div>
+  <div class="card flush">
+    <h2>By user</h2>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Ordered by</th><th class="num">Orders</th></tr></thead>
+      <tbody><% if (!byUser.length) { %><tr><td colspan="2" class="empty">No data</td></tr><% } %>
+      <% byUser.forEach(s => { %><tr><td><%= s.name %></td><td class="num"><%= s.orders %></td></tr><% }) %>
+      </tbody></table></div>
+  </div>
+</div>
+
+<div class="card flush">
+  <h2>Material usage by part</h2>
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>Type</th><th>Part</th><th class="num">Pieces</th><th class="num">Lin. ft</th><th class="num">On # orders</th></tr></thead>
+    <tbody><% if (!parts.length) { %><tr><td colspan="5" class="empty">No data</td></tr><% } %>
+    <% parts.forEach(p => { %><tr><td><span class="badge <%= p.kind %>"><%= p.kind %></span></td><td><%= p.part %></td><td class="num"><%= p.pcs.toLocaleString() %></td><td class="num"><%= p.lf ? fmtNum(p.lf, 1) : '—' %></td><td class="num"><%= p.orders %></td></tr><% }) %>
+    </tbody></table></div>
+</div>
+<script>
+(function () {
+  const c = document.getElementById('monthChart'); if (!c) return;
+  const tip = document.getElementById('tip');
+  c.querySelectorAll('.bar-col').forEach((col) => {
+    col.addEventListener('mouseenter', () => {
+      tip.textContent = col.dataset.tip;
+      const r = col.getBoundingClientRect(), cr = c.getBoundingClientRect();
+      const bar = col.querySelector('.bar').getBoundingClientRect();
+      tip.style.left = (r.left - cr.left + r.width / 2) + 'px';
+      tip.style.top = (bar.top - cr.top - 22) + 'px';
+      tip.style.opacity = 1;
+    });
+    col.addEventListener('mouseleave', () => { tip.style.opacity = 0; });
+  });
+})();
+</script>
+<%- include('partials/footer') %>

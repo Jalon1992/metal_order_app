@@ -1,0 +1,42 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><a href="/admin/styles" class="small">← Styles</a><h1><%= style.name %></h1></div></div>
+<%- include('_nav') %>
+<div class="grid" style="grid-template-columns:minmax(0,1fr) 340px;align-items:start">
+  <div>
+    <div class="card flush">
+      <div class="card-head"><h2>Sizes</h2><a class="btn sm" href="/admin/import?style=<%= style.id %>">⇧ Upload CSV for this style</a></div>
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>Size</th><th class="num">Metal lines</th><th class="num">Trim lines</th><th></th></tr></thead>
+        <tbody>
+        <% if (!sizes.length) { %><tr><td colspan="4" class="empty">No sizes yet – add some on the right.</td></tr><% } %>
+        <% sizes.forEach(z => { %><tr>
+          <td><a href="/admin/sizes/<%= z.id %>"><strong><%= z.label %></strong></a></td>
+          <td class="num"><%= z.n_metal %></td><td class="num"><%= z.n_trim %></td>
+          <td class="num"><a class="btn sm" href="/admin/sizes/<%= z.id %>">Edit materials</a></td>
+        </tr><% }) %>
+        </tbody></table></div>
+    </div>
+    <form class="card" method="post" action="/admin/styles/<%= style.id %>/sizes">
+      <h2>Add sizes</h2>
+      <div class="field"><label>Size labels</label><textarea name="labels" placeholder="8x10&#10;10x12&#10;10x16&#10;12x20" rows="4"></textarea><div class="hint">One per line or comma-separated.</div></div>
+      <button class="btn primary">Add sizes</button>
+    </form>
+  </div>
+  <div>
+    <form class="card" method="post" action="/admin/styles/<%= style.id %>">
+      <h2>Style details</h2>
+      <div class="field"><label>Name</label><input type="text" name="name" value="<%= style.name %>" required></div>
+      <div class="field"><label>Description</label><input type="text" name="description" value="<%= style.description || '' %>"></div>
+      <div class="field"><label>Default supplier</label><select name="supplier_id"><option value="">Use the global default</option>
+        <% suppliers.forEach(s => { %><option value="<%= s.id %>" <%= s.id === style.supplier_id ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
+      <div class="field"><label>Sort order</label><input type="number" name="sort" value="<%= style.sort %>"></div>
+      <div class="field"><label class="check"><input type="checkbox" name="active" <%= style.active ? 'checked' : '' %>> Show on order form</label></div>
+      <button class="btn primary">Save</button>
+    </form>
+    <form method="post" action="/admin/styles/<%= style.id %>/delete" onsubmit="return confirm('Delete this style and ALL its sizes and material lists? Past orders are kept.')">
+      <button class="btn danger">Delete style</button>
+    </form>
+  </div>
+</div>
+<style>@media (max-width: 860px) { .grid[style] { grid-template-columns: 1fr !important; } }</style>
+<%- include('../partials/footer') %>

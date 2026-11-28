@@ -1,0 +1,23 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><h1>Shed styles</h1><div class="muted">Each style has sizes; each size has its own metal and trim list.</div></div></div>
+<%- include('_nav') %>
+<div class="grid" style="grid-template-columns:minmax(0,1fr) 320px;align-items:start">
+  <div class="card flush"><div class="table-wrap"><table class="t">
+    <thead><tr><th>Style</th><th>Default supplier</th><th class="num">Sizes</th><th class="num">Material lines</th><th>Status</th></tr></thead>
+    <tbody>
+    <% if (!styles.length) { %><tr><td colspan="5" class="empty">No styles yet. Add one, or <a href="/admin/import">import a CSV</a>.</td></tr><% } %>
+    <% styles.forEach(s => { %><tr>
+      <td><a href="/admin/styles/<%= s.id %>"><strong><%= s.name %></strong></a><% if (s.description) { %><div class="muted small"><%= s.description %></div><% } %></td>
+      <td><%= s.supplier_name || '—' %></td><td class="num"><%= s.n_sizes %></td><td class="num"><%= s.n_items %></td>
+      <td><span class="badge <%= s.active ? 'received' : '' %>"><%= s.active ? 'Active' : 'Hidden' %></span></td>
+    </tr><% }) %>
+    </tbody></table></div></div>
+  <form class="card" method="post" action="/admin/styles">
+    <h2>Add style</h2>
+    <div class="field"><label>Name</label><input type="text" name="name" placeholder="e.g. Lofted Barn" required></div>
+    <div class="field"><label>Description</label><input type="text" name="description"></div>
+    <button class="btn primary">Add style</button>
+  </form>
+</div>
+<style>@media (max-width: 860px) { .grid[style] { grid-template-columns: 1fr !important; } }</style>
+<%- include('../partials/footer') %>

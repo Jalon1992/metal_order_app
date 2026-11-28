@@ -1,0 +1,20 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><a href="/admin/suppliers" class="small">← Suppliers</a><h1><%= s.id ? s.name : 'New supplier' %></h1></div></div>
+<%- include('_nav') %>
+<form class="card" method="post" action="/admin/suppliers/<%= s.id || 'new' %>" style="max-width:760px">
+  <div class="grid g2">
+    <div class="field"><label>Company name *</label><input type="text" name="name" value="<%= s.name || '' %>" required></div>
+    <div class="field"><label>Contact name</label><input type="text" name="contact_name" value="<%= s.contact_name || '' %>"></div>
+    <div class="field"><label>PO email *</label><input type="email" name="email" value="<%= s.email || '' %>" required><div class="hint">Purchase orders are sent here.</div></div>
+    <div class="field"><label>CC emails</label><input type="text" name="cc" value="<%= s.cc || '' %>" placeholder="sales@…, rep@…"><div class="hint">Comma-separated, optional.</div></div>
+    <div class="field"><label>Phone</label><input type="text" name="phone" value="<%= s.phone || '' %>"></div>
+    <div class="field"><label>Our account #</label><input type="text" name="account_number" value="<%= s.account_number || '' %>"><div class="hint">Printed on the PO.</div></div>
+  </div>
+  <div class="field"><label>Address</label><textarea name="address" rows="3"><%= s.address || '' %></textarea></div>
+  <div class="field"><label>Internal notes</label><textarea name="notes" rows="2"><%= s.notes || '' %></textarea><div class="hint">Not shown on the PO.</div></div>
+  <div class="field"><label class="check"><input type="checkbox" name="is_default" <%= s.is_default ? 'checked' : '' %>> Default supplier for new orders</label></div>
+  <div class="field"><label class="check"><input type="checkbox" name="active" <%= s.active ? 'checked' : '' %>> Active</label></div>
+  <button class="btn primary">Save supplier</button>
+</form>
+<% if (s.id) { %><form method="post" action="/admin/suppliers/<%= s.id %>/delete" onsubmit="return confirm('Delete this supplier?')"><button class="btn danger">Delete supplier</button></form><% } %>
+<%- include('../partials/footer') %>

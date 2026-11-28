@@ -1,0 +1,48 @@
+<%- include('../partials/header') %>
+<div class="page-head">
+  <div><a href="/admin/styles/<%= size.style_id %>" class="small">← <%= size.style_name %></a><h1><%= size.style_name %> · <%= size.label %></h1><div class="muted">Metal and trim pulled into the order form for this size.</div></div>
+  <% if (others.length) { %>
+  <form method="post" action="/admin/sizes/<%= size.id %>/copy" class="inline" onsubmit="return confirm('Replace this list with a copy of the selected size?')">
+    <select name="from_size" required><option value="">Copy list from…</option><% others.forEach(o => { %><option value="<%= o.id %>"><%= o.label %></option><% }) %></select>
+    <button class="btn">Copy</button>
+  </form>
+  <% } %>
+</div>
+<%- include('_nav') %>
+<form method="post" action="/admin/sizes/<%= size.id %>" id="sizeForm">
+  <div class="card">
+    <div class="grid g3">
+      <div class="field"><label>Size label</label><input type="text" name="label" value="<%= size.label %>" required></div>
+      <div class="field"><label>Sort order</label><input type="number" name="sort" value="<%= size.sort %>"></div>
+    </div>
+    <% [['metal','Metal panels'],['trim','Trim & accessories']].forEach(([k, label]) => { %>
+      <div class="section-label"><h3 style="margin:0"><%= label %></h3><button type="button" class="btn sm" data-add="<%= k %>">+ Add line</button></div>
+      <div class="table-wrap"><table class="t edit">
+        <thead><tr><th style="width:24px"></th><th>Part / description</th><th style="width:160px">Length</th><th style="width:110px">Qty</th><th style="width:40px"></th></tr></thead>
+        <tbody id="tb-<%= k %>">
+        <% items.filter(i => i.kind === k).forEach(i => { %>
+          <tr><td class="muted">⋮</td><td><input type="hidden" name="kind" value="<%= k %>"><input type="text" name="part" value="<%= i.part %>"></td>
+          <td><input type="text" name="length" value="<%= formatLength(i.length_in) %>"></td>
+          <td><input type="number" name="qty" min="0" value="<%= i.qty %>"></td>
+          <td><button type="button" class="linkbtn rm" aria-label="Remove">✕</button></td></tr>
+        <% }) %>
+        </tbody></table></div>
+    <% }) %>
+    <div class="hint">Lengths: 12' 6", 12'6", 150", 12.5', or a plain number in <%= settings.length_default_unit === 'ft' ? 'feet' : 'inches' %>. Leave length blank for items like screws or closures.</div>
+  </div>
+  <div class="sticky-actions">
+    <button class="btn primary lg">Save materials</button>
+  </div>
+</form>
+<form method="post" action="/admin/sizes/<%= size.id %>/delete" onsubmit="return confirm('Delete this size and its materials list?')"><button class="btn danger">Delete size</button></form>
+<template id="tpl"><tr><td class="muted">⋮</td><td><input type="hidden" name="kind"><input type="text" name="part"></td><td><input type="text" name="length"></td><td><input type="number" name="qty" min="0" value="1"></td><td><button type="button" class="linkbtn rm" aria-label="Remove">✕</button></td></tr></template>
+<script>
+document.addEventListener('click', (e) => { if (e.target.classList.contains('rm')) e.target.closest('tr').remove(); });
+document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+  const tr = document.getElementById('tpl').content.firstElementChild.cloneNode(true);
+  tr.querySelector('[name=kind]').value = b.dataset.add;
+  document.getElementById('tb-' + b.dataset.add).appendChild(tr);
+  tr.querySelector('[name=part]').focus();
+}));
+</script>
+<%- include('../partials/footer') %>

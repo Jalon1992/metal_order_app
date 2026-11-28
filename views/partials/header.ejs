@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= typeof title !== 'undefined' ? title + ' · ' : '' %>Metal Orders</title>
+<link rel="stylesheet" href="/public/style.css">
+</head>
+<body>
+<% if (user) { %>
+<header class="topbar"><div class="inner">
+  <a class="brand" href="/">▦ Metal Orders</a>
+  <nav class="nav">
+    <a href="/" class="<%= path === '/' ? 'on' : '' %>">Dashboard</a>
+    <a href="/orders/new" class="<%= path === '/orders/new' ? 'on' : '' %>">New order</a>
+    <a href="/orders" class="<%= path.startsWith('/orders') && path !== '/orders/new' ? 'on' : '' %>">Orders</a>
+    <a href="/reports" class="<%= path.startsWith('/reports') ? 'on' : '' %>">Reports</a>
+    <% if (user.role === 'admin') { %><a href="/admin" class="<%= path.startsWith('/admin') ? 'on' : '' %>">Admin</a><% } %>
+  </nav>
+  <div class="userbox">
+    <a href="/account"><%= user.name %></a>
+    <form method="post" action="/logout" class="inline-form"><button type="submit">Sign out</button></form>
+  </div>
+</div></header>
+<% } %>
+<main>
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.msg %></div><% } %>
