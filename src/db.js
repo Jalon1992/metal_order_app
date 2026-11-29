@@ -126,6 +126,7 @@ const DEFAULT_SETTINGS = {
   mail_from: '',
   resend_api_key: '',
   bcc_company: 'true',
+  cc_user: 'true',
   email_subject: 'Purchase Order {po} from {company}',
   email_body:
     'Hello {supplier_contact},\n\nPlease find attached purchase order {po} for a {style} {size} ({color} / {finish}).\n\nPlease reply to confirm receipt and expected ship date.\n\nThank you,\n{user}\n{company}\n{company_phone}',

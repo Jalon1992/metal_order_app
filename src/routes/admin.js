@@ -372,6 +372,7 @@ router.post('/settings', async (req, res, next) => {
     const b = { ...req.body };
     b.smtp_secure = bool(b.smtp_secure) ? 'true' : 'false';
     b.bcc_company = bool(b.bcc_company) ? 'true' : 'false';
+    b.cc_user = bool(b.cc_user) ? 'true' : 'false';
     if (!b.smtp_pass) delete b.smtp_pass; // blank = keep existing
     if (!b.resend_api_key) delete b.resend_api_key;
     if (b.po_next && !/^\d+$/.test(b.po_next)) { flash(req, 'error', 'Next PO number must be a whole number.'); return res.redirect('/admin/settings'); }

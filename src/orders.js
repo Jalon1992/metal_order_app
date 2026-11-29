@@ -41,9 +41,11 @@ async function emailOrder(order, settings, sender) {
   };
   const bcc = [];
   if (settings.bcc_company === 'true' && settings.company_email) bcc.push(settings.company_email);
+  const cc = [sup.cc];
+  if (settings.cc_user === 'true' && sender && sender.email) cc.push(sender.email);
   await sendMail(settings, {
     to: sup.email,
-    cc: sup.cc,
+    cc: cc.filter(Boolean).join(','),
     bcc: bcc.join(','),
     replyTo: (sender && sender.email) || settings.company_email || undefined,
     subject: fill(settings.email_subject, vars),

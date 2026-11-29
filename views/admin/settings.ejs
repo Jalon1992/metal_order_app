@@ -40,6 +40,7 @@
     <div id="resendBox">
       <div class="field"><label>Resend API key</label><input type="password" name="resend_api_key" placeholder="<%= s.resend_api_key ? '•••••••• (saved – leave blank to keep)' : 're_…' %>" autocomplete="new-password" <%- env('resend_api_key') %>><%- envNote('resend_api_key') %></div>
     </div>
+    <div class="field"><label class="check"><input type="checkbox" name="cc_user" <%= s.cc_user === 'true' ? 'checked' : '' %>> CC the person placing the order</label><div class="hint">They get a copy of the email and PDF, and supplier replies-to-all reach them.</div></div>
     <div class="field"><label class="check"><input type="checkbox" name="bcc_company" <%= s.bcc_company === 'true' ? 'checked' : '' %>> BCC the company email on every PO</label></div>
     <div class="field"><label>Email subject</label><input type="text" name="email_subject" value="<%= s.email_subject %>"></div>
     <div class="field"><label>Email message</label><textarea name="email_body" rows="8"><%= s.email_body %></textarea>
