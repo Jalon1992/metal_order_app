@@ -3,7 +3,7 @@ const db = require('../db');
 const { requireLogin, requireAdmin, flash } = require('../auth');
 const { buildPoPdf } = require('../pdf');
 const { parseLength } = require('../units');
-const { placeOrder, trySend, supplierSnapshot, orderForPdf, sizeDrawings, STATUS_LABELS } = require('../orders');
+const { renumberOrder, placeOrder, trySend, supplierSnapshot, orderForPdf, sizeDrawings, resolveShipTo, getAddresses, formatAddress, STATUS_LABELS } = require('../orders');
 const { getCatalog } = require('../catalog');
 const drawings = require('../drawings');
 const router = express.Router();
@@ -34,7 +34,8 @@ async function formData() {
   const finishes = await db.all("SELECT name FROM options WHERE type='finish' AND active ORDER BY sort, name");
   const settings = await db.getSettings();
   const catalog = await getCatalog();
-  return { styles, sizes, suppliers, colors: colors.map((c) => c.name), finishes: finishes.map((f) => f.name), settings, catalog };
+  const addresses = (await getAddresses()).map((a) => ({ ...a, text: formatAddress(a) }));
+  return { styles, sizes, suppliers, colors: colors.map((c) => c.name), finishes: finishes.map((f) => f.name), settings, catalog, addresses };
 }
 
 /* ---------------- Custom orders ---------------- */
@@ -61,16 +62,17 @@ router.post('/orders/custom/preview', async (req, res, next) => {
     let drawingsIn = [];
     try { drawingsIn = JSON.parse(b.drawings_json || '[]'); } catch { drawingsIn = []; }
     if (!Array.isArray(drawingsIn)) drawingsIn = [];
+    const ship = await resolveShipTo(b);
     const vals = [sup ? sup.id : null, supplierSnapshot(sup), b.color || null, b.finish || null, (b.job_name || '').trim() || null,
-      (b.ship_to || '').trim() || null, b.needed_by || null, (b.notes || '').trim() || null, JSON.stringify(items)];
+      ship.ship_to, b.needed_by || null, (b.notes || '').trim() || null, JSON.stringify(items), ship.ship_to_id];
     await client.query('BEGIN');
     let id = b.id && (await client.query("SELECT id FROM orders WHERE id=$1 AND status='draft' AND order_type='custom'", [b.id])).rows[0] ? b.id : null;
     if (id) {
       await client.query(`UPDATE orders SET supplier_id=$1, supplier_snapshot=$2, color=$3, finish=$4, job_name=$5, ship_to=$6, needed_by=$7,
-        notes=$8, items=$9, updated_at=now() WHERE id=$10`, [...vals, id]);
+        notes=$8, items=$9, ship_to_id=$10, updated_at=now() WHERE id=$11`, [...vals, id]);
     } else {
       id = (await client.query(`INSERT INTO orders(order_type, style_name, size_label, attach_drawings, supplier_id, supplier_snapshot, color, finish,
-        job_name, ship_to, needed_by, notes, items, created_by) VALUES ('custom','Custom order','',TRUE,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [...vals, req.user.id])).rows[0].id;
+        job_name, ship_to, needed_by, notes, items, ship_to_id, created_by) VALUES ('custom','Custom order','',TRUE,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [...vals, req.user.id])).rows[0].id;
     }
     // Sync the order's drawings with what the form sent
     const keep = [];
@@ -139,16 +141,17 @@ router.post('/orders/preview', async (req, res, next) => {
     const sup = b.supplier_id ? await db.one('SELECT * FROM suppliers WHERE id=$1', [b.supplier_id]) : null;
     if (!style || !size) { flash(req, 'error', 'Please choose a shed style and size.'); return res.redirect('/orders/new' + (b.id ? '?draft=' + b.id : '')); }
     const items = cleanItems(b.items_json, settings.length_default_unit);
+    const ship = await resolveShipTo(b);
     const vals = [style.id, size.id, style.name, size.label, sup ? sup.id : null, supplierSnapshot(sup), b.color || null,
-      null, b.finish || null, (b.job_name || '').trim() || null, (b.ship_to || '').trim() || null,
-      b.needed_by || null, (b.notes || '').trim() || null, JSON.stringify(items), b.attach_drawings === 'on'];
+      null, b.finish || null, (b.job_name || '').trim() || null, ship.ship_to,
+      b.needed_by || null, (b.notes || '').trim() || null, JSON.stringify(items), b.attach_drawings === 'on', ship.ship_to_id];
     let id = b.id;
     if (id && await db.one("SELECT id FROM orders WHERE id=$1 AND status='draft'", [id])) {
       await db.q(`UPDATE orders SET style_id=$1,size_id=$2,style_name=$3,size_label=$4,supplier_id=$5,supplier_snapshot=$6,color=$7,
-        trim_color=$8,finish=$9,job_name=$10,ship_to=$11,needed_by=$12,notes=$13,items=$14,attach_drawings=$15,updated_at=now() WHERE id=$16`, [...vals, id]);
+        trim_color=$8,finish=$9,job_name=$10,ship_to=$11,needed_by=$12,notes=$13,items=$14,attach_drawings=$15,ship_to_id=$16,updated_at=now() WHERE id=$17`, [...vals, id]);
     } else {
       const r = await db.one(`INSERT INTO orders(style_id,size_id,style_name,size_label,supplier_id,supplier_snapshot,color,trim_color,finish,
-        job_name,ship_to,needed_by,notes,items,attach_drawings,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`, [...vals, req.user.id]);
+        job_name,ship_to,needed_by,notes,items,attach_drawings,ship_to_id,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`, [...vals, req.user.id]);
       id = r.id;
     }
     res.redirect(`/orders/${id}/preview`);
@@ -203,7 +206,7 @@ router.get('/orders/:id/pdf', async (req, res, next) => {
 
 router.post('/orders/:id/place', async (req, res, next) => {
   try {
-    const r = await placeOrder(req.params.id, req.user);
+    const r = await placeOrder(req.params.id, req.user, { poNumber: req.body.po_number });
     if (r.emailed) flash(req, 'ok', `Order ${r.order.po_number} placed and emailed to ${r.to}.`);
     else flash(req, 'error', `Order ${r.order.po_number} was saved, but the email failed: ${r.error}. Fix email settings and click "Resend email".`);
     res.redirect(`/orders/${req.params.id}`);
@@ -211,6 +214,17 @@ router.post('/orders/:id/place', async (req, res, next) => {
     flash(req, 'error', e.message);
     res.redirect(`/orders/${req.params.id}/preview`);
   }
+});
+
+router.post('/orders/:id/po', requireAdmin, async (req, res, next) => {
+  try {
+    const old = await db.one('SELECT po_number FROM orders WHERE id=$1', [req.params.id]);
+    const o = await renumberOrder(req.params.id, req.body.po_number);
+    flash(req, 'ok', old && old.po_number !== o.po_number
+      ? `PO number changed from ${old.po_number} to ${o.po_number} and the PDF was updated. Use "Resend email" if the supplier needs the new copy.`
+      : 'PO number unchanged.');
+  } catch (e) { flash(req, 'error', e.message); }
+  res.redirect(`/orders/${req.params.id}`);
 });
 
 router.post('/orders/:id/resend', async (req, res, next) => {
@@ -228,9 +242,9 @@ router.post('/orders/:id/duplicate', async (req, res, next) => {
     const o = await db.one('SELECT * FROM orders WHERE id=$1', [req.params.id]);
     if (!o) return next();
     const r = await db.one(`INSERT INTO orders(style_id,size_id,style_name,size_label,supplier_id,supplier_snapshot,color,trim_color,finish,
-      job_name,ship_to,notes,items,attach_drawings,order_type,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+      job_name,ship_to,notes,items,attach_drawings,order_type,created_by,ship_to_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
     [o.style_id, o.size_id, o.style_name, o.size_label, o.supplier_id, o.supplier_snapshot, o.color, null, o.finish,
-      o.job_name, o.ship_to, o.notes, JSON.stringify(o.items), o.attach_drawings, o.order_type, req.user.id]);
+      o.job_name, o.ship_to, o.notes, JSON.stringify(o.items), o.attach_drawings, o.order_type, req.user.id, o.ship_to_id]);
     if (o.order_type === 'custom') {
       await db.q('INSERT INTO order_files(order_id, filename, mime, data, design) SELECT $1, filename, mime, data, design FROM order_files WHERE order_id=$2', [r.id, o.id]);
     }

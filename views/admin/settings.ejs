@@ -12,7 +12,7 @@
       <div class="field"><label>Phone</label><input type="text" name="company_phone" value="<%= s.company_phone %>"></div>
       <div class="field"><label>Company email</label><input type="email" name="company_email" value="<%= s.company_email %>"><div class="hint">Used as reply-to and for BCC copies.</div></div>
     </div>
-    <div class="field"><label>Default ship-to address</label><textarea name="default_ship_to" rows="3" placeholder="Leave blank to use the company address"><%= s.default_ship_to %></textarea></div>
+    <div class="field"><label>Ship-to addresses</label><div class="hint" style="margin-top:0">Saved delivery addresses are managed under <a href="/admin/addresses">Ship-to addresses</a>.</div></div>
     <div class="field"><label>Terms / footer text on PO</label><textarea name="po_terms" rows="3"><%= s.po_terms %></textarea></div>
     <h2 style="margin-top:22px">PO numbering &amp; units</h2>
     <div class="grid g2">

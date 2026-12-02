@@ -1,0 +1,35 @@
+<%- include('../partials/header') %>
+<div class="page-head">
+  <div><h1>Ship-to addresses</h1><div class="muted">Delivery locations to choose from on each order. The default is picked automatically.</div></div>
+  <a class="btn primary" href="/admin/addresses/new">+ Add address</a>
+</div>
+<%- include('_nav') %>
+<% if (!addresses.length) { %>
+  <div class="card empty">No saved addresses yet. <a href="/admin/addresses/new">Add your first ship-to address</a> — until then, orders ship to the company address or a one-time address.</div>
+<% } %>
+<div class="addr-grid">
+<% addresses.forEach(a => { %>
+  <div class="card addr<%= a.active ? '' : ' off' %>">
+    <div class="addr-head"><strong><%= a.name %></strong>
+      <% if (a.is_default) { %><span class="badge received">Default</span><% } %><% if (!a.active) { %><span class="badge cancelled">Hidden</span><% } %></div>
+    <div class="addr-body"><%= a.address %><% if (a.contact) { %>
+Attn: <%= a.contact %><% } %><% if (a.phone) { %>
+<%= a.phone %><% } %></div>
+    <% if (a.notes) { %><div class="muted small" style="margin-top:6px"><%= a.notes %></div><% } %>
+    <div class="muted small" style="margin-top:8px">Used on <%= a.n_orders %> order<%= a.n_orders === 1 ? '' : 's' %></div>
+    <div class="actions" style="margin-top:12px">
+      <a class="btn sm" href="/admin/addresses/<%= a.id %>">Edit</a>
+      <% if (!a.is_default && a.active) { %><form method="post" action="/admin/addresses/<%= a.id %>/default"><button class="btn sm">Make default</button></form><% } %>
+      <form method="post" action="/admin/addresses/<%= a.id %>/delete" onsubmit="return confirm('Remove this address? Past orders keep the address they were sent to.')"><button class="btn sm danger">Remove</button></form>
+    </div>
+  </div>
+<% }) %>
+</div>
+<style>
+.addr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.addr-grid .card { margin: 0; }
+.addr.off { opacity: .6; }
+.addr-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: 15px; }
+.addr-body { white-space: pre-line; }
+</style>
+<%- include('../partials/footer') %>

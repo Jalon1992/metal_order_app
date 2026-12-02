@@ -64,7 +64,7 @@ function buildPoPdf(order, settings, { draft = false, drawings = [] } = {}) {
     const boxW = (W - 16) / 2;
     const vendorText = [sup.name, sup.contact_name ? `Attn: ${sup.contact_name}` : '', sup.address, sup.phone, sup.email,
       sup.account_number ? `Account #: ${sup.account_number}` : ''].filter(Boolean).join('\n');
-    const shipText = [order.job_name ? `Job: ${order.job_name}` : '', order.ship_to || settings.default_ship_to || settings.company_address].filter(Boolean).join('\n');
+    const shipText = [order.job_name ? `Job: ${order.job_name}` : '', order.ship_to || settings.company_address].filter(Boolean).join('\n');
     const box = (x, title, body) => {
       doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text(title.toUpperCase(), x, y, { width: boxW, characterSpacing: 0.6 });
       doc.font('Helvetica').fontSize(10).fillColor(INK).text(body || '—', x, y + 13, { width: boxW });

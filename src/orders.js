@@ -65,7 +65,12 @@ async function emailOrder(order, settings, sender, files = []) {
 }
 
 /** Final placement: assign PO#, render + store PDF, email supplier. */
-async function placeOrder(orderId, user) {
+const PO_RE = /^[A-Za-z0-9][A-Za-z0-9 ._\-\/#]{0,39}$/;
+function checkPoFormat(po) {
+  if (!PO_RE.test(po)) throw new Error('PO numbers can use letters, numbers, spaces and - . _ / # (up to 40 characters).');
+}
+
+async function placeOrder(orderId, user, { poNumber } = {}) {
   const settings = await db.getSettings();
   const client = await db.pool.connect();
   let order; let files = [];
@@ -79,7 +84,18 @@ async function placeOrder(orderId, user) {
     const custom = order.order_type === 'custom';
     if (!order.items.some((i) => Number(i.qty) > 0)) throw new Error('Order has no items with a quantity.');
     order.supplier_snapshot = supplierSnapshot(sup);
-    order.po_number = await assignPoNumber(client);
+    // A PO number typed on the preview page wins; otherwise take the next automatic number.
+    const wanted = String(poNumber || '').trim();
+    const st = (await client.query("SELECT (SELECT value FROM settings WHERE key='po_prefix') AS prefix, (SELECT value FROM settings WHERE key='po_next') AS next")).rows[0];
+    const suggested = `${st.prefix || ''}${st.next || ''}`;
+    if (wanted && wanted.toLowerCase() !== suggested.toLowerCase()) {
+      checkPoFormat(wanted);
+      const dup = (await client.query('SELECT 1 FROM orders WHERE lower(po_number)=lower($1)', [wanted])).rowCount;
+      if (dup) throw new Error(`PO number ${wanted} is already used by another order.`);
+      order.po_number = wanted;
+    } else {
+      order.po_number = await assignPoNumber(client);
+    }
     order.placed_at = new Date();
     // Copy the size's trim drawings onto the order so history keeps them even if the size changes later
     if (custom) {
@@ -104,6 +120,22 @@ async function placeOrder(orderId, user) {
   return { order, ...sendResult };
 }
 
+/** Change the PO number on a placed order and rebuild its PDF. */
+async function renumberOrder(orderId, newPo) {
+  const po = String(newPo || '').trim();
+  checkPoFormat(po);
+  const order = await db.one("SELECT * FROM orders WHERE id=$1 AND status <> 'draft'", [orderId]);
+  if (!order) throw new Error('Order not found.');
+  if (order.po_number === po) return order;
+  const dup = await db.one('SELECT id FROM orders WHERE lower(po_number)=lower($1) AND id<>$2', [po, orderId]);
+  if (dup) throw new Error(`PO number ${po} is already used by another order.`);
+  order.po_number = po;
+  const files = await orderFiles(order.id);
+  const pdf = await buildPoPdf(await orderForPdf(order), await db.getSettings(), { drawings: files });
+  await db.q('UPDATE orders SET po_number=$1, pdf=$2, updated_at=now() WHERE id=$3', [po, pdf, order.id]);
+  return order;
+}
+
 async function trySend(order, settings, user, files) {
   try {
     if (!files) files = await orderFiles(order.id);
@@ -117,6 +149,21 @@ async function trySend(order, settings, user, files) {
   }
 }
 
+function formatAddress(a) {
+  return [a.name, a.address, a.contact ? `Attn: ${a.contact}` : '', a.phone].filter((x) => x && String(x).trim()).join('\n');
+}
+
+/** Ship-to from an order form: a saved address (ship_choice = id) or a one-time address typed in. */
+async function resolveShipTo(b) {
+  const id = parseInt(b.ship_choice, 10);
+  if (id) {
+    const a = await db.one('SELECT * FROM ship_addresses WHERE id=$1', [id]);
+    if (a) return { ship_to_id: a.id, ship_to: formatAddress(a) + (a.notes ? `\n${a.notes}` : '') };
+  }
+  return { ship_to_id: null, ship_to: String(b.ship_to || '').trim() || null };
+}
+const getAddresses = () => db.all('SELECT * FROM ship_addresses WHERE active ORDER BY is_default DESC, sort, lower(name)');
+
 const STATUS_LABELS = { draft: 'Draft', placed: 'Placed – not emailed', sent: 'Sent', received: 'Received', cancelled: 'Cancelled' };
 
-module.exports = { placeOrder, trySend, sizeDrawings, orderFiles, supplierSnapshot, orderForPdf, STATUS_LABELS, formatLength };
+module.exports = { renumberOrder, formatAddress, resolveShipTo, getAddresses, placeOrder, trySend, sizeDrawings, orderFiles, supplierSnapshot, orderForPdf, STATUS_LABELS, formatLength };

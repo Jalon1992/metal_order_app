@@ -16,8 +16,13 @@
   <div>
     <div class="card">
       <h3>Order</h3>
+      <div class="field">
+        <label for="po_number">PO number</label>
+        <input type="text" id="po_number" name="po_number" form="placeForm" value="<%= peek %>" maxlength="40" autocomplete="off" style="font-weight:700;font-size:16px">
+        <div class="hint">Next automatic number shown. Type over it to use your own.</div>
+      </div>
       <dl class="kv">
-        <dt>PO #</dt><dd><%= peek %> <span class="muted small">(assigned when placed)</span></dd>
+
         <% if (custom) { %><dt>Type</dt><dd>Custom order</dd><% } else { %>
         <dt>Style</dt><dd><%= order.style_name %></dd>
         <dt>Size</dt><dd><%= order.size_label %></dd><% } %>
@@ -26,6 +31,11 @@
         <% if (order.job_name) { %><dt>Job</dt><dd><%= order.job_name %></dd><% } %>
         <% if (order.needed_by) { %><dt>Needed by</dt><dd><%= fmtDate(order.needed_by) %></dd><% } %>
       </dl>
+    </div>
+    <div class="card">
+      <h3>Ship to</h3>
+      <div style="white-space:pre-line"><%= order.ship_to || settings.company_address || '—' %></div>
+      <% if (!order.ship_to) { %><div class="muted small">Company address (no ship-to chosen)</div><% } %>
     </div>
     <div class="card">
       <h3>Sending to</h3>
@@ -51,7 +61,8 @@
         <dt>Trim</dt><dd><%= sum(trim) %> pcs · <%= fmtNum(lf(trim)) %> lf</dd>
       </dl>
     </div>
-    <form method="post" action="/orders/<%= order.id %>/place" onsubmit="const b=this.querySelector('button');setTimeout(()=>{b.disabled=true;b.textContent='Placing order…'},0)">
+    <form method="post" id="placeForm" action="/orders/<%= order.id %>/place" onsubmit="const b=this.querySelector('button.go');setTimeout(()=>{b.disabled=true;b.textContent='Placing order…'},0)">
+
       <button class="btn go lg" style="width:100%;justify-content:center" <%= problems.length ? 'disabled' : '' %>>✓ Place order &amp; email supplier</button>
     </form>
   </div>

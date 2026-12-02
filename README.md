@@ -103,6 +103,12 @@ Designed drawings are saved as PNGs like uploaded ones and can be reopened and e
 ## Custom orders
 **Custom order** (top menu) builds a PO that isn't tied to a shed style: pick products from the catalog (metal profiles and trim pieces), type lengths and quantities, and draw any custom trims with the same designer. Each drawn trim gets an order line automatically (named after the drawing, with its stretch-out in the note). Drawings print on the PO and go with the email, and are kept with the order.
 
+## Ship-to addresses
+Save delivery locations under **Admin → Ship-to addresses** (name, address, on-site contact, phone, delivery notes) and mark one as the default. Every order form has a **Ship to** dropdown with the saved addresses plus **One-time address…** for anything else. The chosen address is printed on the PO.
+
+## PO numbers
+POs are numbered automatically (prefix and next number under Admin → Settings). On the preview page the PO number box shows the next number; type over it to use your own. Duplicates are refused, and using your own number doesn't use up the next automatic one. Admins can correct the PO number on a placed order from its page, which rebuilds the PDF (use **Resend email** to send the corrected copy).
+
 ## Roles
 - **Admin:** everything, including the back end.
 - **User:** create and place orders, view order history and reports, change their own password.

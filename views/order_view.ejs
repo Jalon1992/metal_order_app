@@ -19,6 +19,10 @@
       <% if (order.emailed_at) { %><div class="muted small">Emailed <%= fmtDateTime(order.emailed_at) %> to <%= order.email_to %></div><% } %>
     </div>
     <div class="card">
+      <h3>Ship to</h3>
+      <div style="white-space:pre-line"><%= order.ship_to || 'Company address' %></div>
+    </div>
+    <div class="card">
       <h3>Details</h3>
       <dl class="kv">
         <% if (order.order_type === 'custom') { %><dt>Type</dt><dd>Custom order</dd><% } else { %><dt>Style</dt><dd><%= order.style_name %></dd><dt>Size</dt><dd><%= order.size_label %></dd><% } %>
@@ -44,6 +48,11 @@
         <button class="btn">Update</button>
       </form>
       <% if (user.role === 'admin') { %>
+      <form method="post" action="/orders/<%= order.id %>/po" style="margin-top:14px">
+        <label for="po_number" class="small">Change PO number</label>
+        <div class="inline"><input type="text" id="po_number" name="po_number" value="<%= order.po_number %>" maxlength="40" style="flex:1;width:auto"><button class="btn sm">Save</button></div>
+        <div class="hint">Updates the PDF. Resend the email if the supplier needs the new copy.</div>
+      </form>
       <form method="post" action="/orders/<%= order.id %>/delete" style="margin-top:14px" onsubmit="return confirm('Permanently delete this order and its PDF? This cannot be undone.')"><button class="linkbtn" style="color:var(--bad)">Delete order permanently</button></form>
       <% } %>
     </div>

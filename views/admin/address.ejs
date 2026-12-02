@@ -1,0 +1,17 @@
+<%- include('../partials/header') %>
+<div class="page-head"><div><a href="/admin/addresses" class="small">← Ship-to addresses</a><h1><%= isNew ? 'New ship-to address' : a.name %></h1></div></div>
+<%- include('_nav') %>
+<form class="card" method="post" action="/admin/addresses/<%= isNew ? 'new' : a.id %>" style="max-width:720px">
+  <div class="field"><label for="name">Name</label><input type="text" id="name" name="name" value="<%= a.name || '' %>" placeholder="e.g. Main yard, Lot 2 – Route 30, Gap display lot" required autofocus>
+    <div class="hint">What you'll pick from the list on an order. It's also printed as the first line of the ship-to.</div></div>
+  <div class="field"><label for="address">Address</label><textarea id="address" name="address" rows="4" placeholder="Street address&#10;City, State ZIP" required><%= a.address || '' %></textarea></div>
+  <div class="grid g2">
+    <div class="field"><label for="contact">Contact on site <span class="muted">(optional)</span></label><input type="text" id="contact" name="contact" value="<%= a.contact || '' %>"></div>
+    <div class="field"><label for="phone">Phone <span class="muted">(optional)</span></label><input type="text" id="phone" name="phone" value="<%= a.phone || '' %>"></div>
+  </div>
+  <div class="field"><label for="notes">Delivery notes <span class="muted">(optional, printed on the PO)</span></label><input type="text" id="notes" name="notes" value="<%= a.notes || '' %>" placeholder="e.g. Forklift on site, deliver 7am–3pm, call ahead"></div>
+  <div class="field"><label class="check"><input type="checkbox" name="is_default" <%= a.is_default ? 'checked' : '' %>> Default ship-to for new orders</label></div>
+  <% if (!isNew) { %><div class="field"><label class="check"><input type="checkbox" name="active" <%= a.active ? 'checked' : '' %>> Show on order forms</label></div><% } %>
+  <div class="actions"><button class="btn primary"><%= isNew ? 'Add address' : 'Save address' %></button><a class="btn" href="/admin/addresses">Cancel</a></div>
+</form>
+<%- include('../partials/footer') %>

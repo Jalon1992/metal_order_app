@@ -66,7 +66,7 @@
         <select name="finish" id="finish" required><option value="">Select finish…</option><% finishes.forEach(c => { %><option><%= c %></option><% }) %></select></div>
     </div>
     <div class="grid g2">
-      <div class="field"><label for="ship_to">Ship to <span class="muted">(blank = <%= settings.default_ship_to ? 'default ship-to' : 'company address' %>)</span></label><textarea name="ship_to" id="ship_to" placeholder="<%= settings.default_ship_to || settings.company_address %>"></textarea></div>
+      <%- include('partials/ship_to') %>
       <div class="field"><label for="notes">Notes to supplier</label><textarea name="notes" id="notes" placeholder="Delivery instructions, special requests…"></textarea></div>
     </div>
   </div>
@@ -95,7 +95,7 @@
 .drawing-thumbs img { width: 180px; height: 120px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
 .drawing-thumbs .doc { width: 120px; height: 120px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-weight: 700; color: var(--muted); }
 </style>
-<script type="application/json" id="data"><%- j({ styles, sizes, suppliers, unit: settings.length_default_unit, metalFmt: settings.metal_length_format, draft: draft ? { style_id: draft.style_id, size_id: draft.size_id, supplier_id: draft.supplier_id, color: draft.color, finish: draft.finish, job_name: draft.job_name, ship_to: draft.ship_to, notes: draft.notes, needed_by: draft.needed_by ? new Date(draft.needed_by).toISOString().slice(0,10) : '', items: draft.items, attach_drawings: draft.attach_drawings } : null }) %></script>
+<script type="application/json" id="data"><%- j({ styles, sizes, suppliers, unit: settings.length_default_unit, metalFmt: settings.metal_length_format, draft: draft ? { style_id: draft.style_id, size_id: draft.size_id, supplier_id: draft.supplier_id, color: draft.color, finish: draft.finish, job_name: draft.job_name, notes: draft.notes, needed_by: draft.needed_by ? new Date(draft.needed_by).toISOString().slice(0,10) : '', items: draft.items, attach_drawings: draft.attach_drawings } : null }) %></script>
 <script src="/public/units.js"></script>
 <script src="/public/order.js"></script>
 <%- include('partials/footer') %>

@@ -1,0 +1,40 @@
+<%
+  // Ship-to picker used by the standard and custom order forms.
+  // Shows saved addresses plus "One-time address…". Needs: addresses, draft (optional), settings.
+  const d = typeof draft !== 'undefined' && draft ? draft : null;
+  const def = addresses.find(a => a.is_default) || addresses[0];
+  let choice = def ? String(def.id) : 'custom';
+  if (d) choice = d.ship_to_id ? String(d.ship_to_id) : (d.ship_to ? 'custom' : choice);
+  if (choice !== 'custom' && !addresses.some(a => String(a.id) === choice)) choice = d && d.ship_to ? 'custom' : (def ? String(def.id) : 'custom');
+  const oneTime = d && !d.ship_to_id ? (d.ship_to || '') : '';
+%>
+<div class="field ship-field">
+  <label for="ship_choice">Ship to</label>
+  <select name="ship_choice" id="ship_choice">
+    <% addresses.forEach(a => { %><option value="<%= a.id %>" <%= choice === String(a.id) ? 'selected' : '' %>><%= a.name %><%= a.is_default ? ' (default)' : '' %></option><% }) %>
+    <option value="custom" <%= choice === 'custom' ? 'selected' : '' %>>One-time address…</option>
+  </select>
+  <div class="ship-preview" id="ship_preview"></div>
+  <textarea name="ship_to" id="ship_to" rows="4" placeholder="Name / job site&#10;Street address&#10;City, State ZIP&#10;Contact and phone" <%= choice === 'custom' ? '' : 'hidden' %>><%= oneTime %></textarea>
+  <div class="hint"><% if (user.role === 'admin') { %>Manage saved addresses under <a href="/admin/addresses">Admin → Ship-to addresses</a>.<% } else { %>Ask an admin to save addresses you use often.<% } %></div>
+</div>
+<script type="application/json" id="shipData"><%- JSON.stringify(addresses.map(a => ({ id: a.id, text: a.text + (a.notes ? '\n' + a.notes : '') }))).replace(/</g, '\\u003c') %></script>
+<script>
+(function () {
+  const sel = document.getElementById('ship_choice'), ta = document.getElementById('ship_to'), pv = document.getElementById('ship_preview');
+  const list = JSON.parse(document.getElementById('shipData').textContent);
+  function sync() {
+    const a = list.find((x) => String(x.id) === sel.value);
+    pv.textContent = a ? a.text : '';
+    pv.hidden = !a;
+    ta.hidden = !!a;
+    ta.required = !a;
+    if (!a && document.activeElement === sel) ta.focus();
+  }
+  sel.addEventListener('change', sync); sync();
+})();
+</script>
+<style>
+.ship-preview { white-space: pre-line; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fafbfc; font-size: 13.5px; }
+.ship-field textarea { margin-top: 8px; }
+</style>

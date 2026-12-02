@@ -129,7 +129,7 @@
   if (def) $('supplier_id').value = def.id;
   if (D.draft) {
     const d = D.draft;
-    ['supplier_id', 'color', 'finish', 'job_name', 'ship_to', 'notes', 'needed_by'].forEach((k) => { if (d[k] != null) $(k).value = d[k]; });
+    ['supplier_id', 'color', 'finish', 'job_name', 'notes', 'needed_by'].forEach((k) => { if (d[k] != null) $(k).value = d[k]; });
     renderCards();
     (d.items || []).forEach((it) => addLine(it));
   } else {

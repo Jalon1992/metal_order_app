@@ -162,6 +162,21 @@ ALTER TABLE size_drawings ADD COLUMN IF NOT EXISTS design_group TEXT;
 ALTER TABLE order_files ADD COLUMN IF NOT EXISTS design JSONB;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type TEXT NOT NULL DEFAULT 'standard';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+
+-- v4: saved ship-to addresses
+CREATE TABLE IF NOT EXISTS ship_addresses (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  address TEXT NOT NULL,
+  contact TEXT,
+  phone TEXT,
+  notes TEXT,
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS ship_to_id INTEGER REFERENCES ship_addresses(id) ON DELETE SET NULL;
 `;
 
 const DEFAULT_SETTINGS = {
@@ -215,6 +230,13 @@ async function migrate() {
     if (has.n) continue;
     let i = 0;
     for (const n of names) await q('INSERT INTO options(type,name,sort) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [type, n, i++]);
+  }
+  // Start the ship-to list from the old single default address, if one was set
+  const addrCount = await one('SELECT COUNT(*)::int AS n FROM ship_addresses');
+  if (!addrCount.n) {
+    const st = await one("SELECT (SELECT value FROM settings WHERE key='default_ship_to') AS ship, (SELECT value FROM settings WHERE key='company_address') AS addr");
+    const text = (st && (st.ship || st.addr) || '').trim();
+    if (text) await q("INSERT INTO ship_addresses(name, address, is_default) VALUES ('Main location', $1, TRUE)", [text]);
   }
   // Any part already used in a material list belongs in the catalog
   await q(`INSERT INTO options(type,name,sort) SELECT DISTINCT CASE WHEN kind='metal' THEN 'profile' ELSE 'trim' END, part, 100

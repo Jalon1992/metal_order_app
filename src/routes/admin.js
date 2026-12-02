@@ -458,6 +458,59 @@ router.post('/suppliers/:id/delete', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* ---------------- Ship-to addresses ---------------- */
+router.get('/addresses', async (req, res, next) => {
+  try {
+    const addresses = await db.all(`SELECT a.*, (SELECT COUNT(*)::int FROM orders o WHERE o.ship_to_id=a.id AND o.status <> 'draft') AS n_orders
+      FROM ship_addresses a ORDER BY a.active DESC, a.is_default DESC, a.sort, lower(a.name)`);
+    res.render('admin/addresses', { title: 'Ship-to addresses', addresses });
+  } catch (e) { next(e); }
+});
+router.get('/addresses/new', (req, res) => res.render('admin/address', { title: 'New ship-to address', a: { active: true }, isNew: true }));
+router.get('/addresses/:id', async (req, res, next) => {
+  try {
+    const a = await db.one('SELECT * FROM ship_addresses WHERE id=$1', [req.params.id]);
+    if (!a) return next();
+    res.render('admin/address', { title: a.name, a, isNew: false });
+  } catch (e) { next(e); }
+});
+router.post('/addresses/:id', async (req, res, next) => {
+  try {
+    const b = req.body;
+    const name = String(b.name || '').trim(); const address = String(b.address || '').trim();
+    const isNew = req.params.id === 'new';
+    if (!name || !address) {
+      res.locals.flash = { type: 'error', msg: 'Enter a name and the address.' };
+      return res.render('admin/address', { title: isNew ? 'New ship-to address' : name, a: { ...b, id: isNew ? null : req.params.id, is_default: bool(b.is_default), active: bool(b.active) }, isNew });
+    }
+    const vals = [name, address, String(b.contact || '').trim() || null, String(b.phone || '').trim() || null, String(b.notes || '').trim() || null,
+      bool(b.is_default), isNew ? true : bool(b.active), parseInt(b.sort, 10) || 0];
+    let id = req.params.id;
+    if (isNew) {
+      id = (await db.one('INSERT INTO ship_addresses(name,address,contact,phone,notes,is_default,active,sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', vals)).id;
+    } else {
+      await db.q('UPDATE ship_addresses SET name=$1,address=$2,contact=$3,phone=$4,notes=$5,is_default=$6,active=$7,sort=$8 WHERE id=$9', [...vals, id]);
+    }
+    if (bool(b.is_default)) await db.q('UPDATE ship_addresses SET is_default=FALSE WHERE id<>$1', [id]);
+    flash(req, 'ok', `Saved "${name}".`);
+    res.redirect('/admin/addresses');
+  } catch (e) { next(e); }
+});
+router.post('/addresses/:id/default', async (req, res, next) => {
+  try {
+    await db.q('UPDATE ship_addresses SET is_default=(id=$1), active=CASE WHEN id=$1 THEN TRUE ELSE active END', [req.params.id]);
+    flash(req, 'ok', 'Default ship-to address updated.');
+    res.redirect('/admin/addresses');
+  } catch (e) { next(e); }
+});
+router.post('/addresses/:id/delete', async (req, res, next) => {
+  try {
+    const a = await db.one('DELETE FROM ship_addresses WHERE id=$1 RETURNING name', [req.params.id]);
+    flash(req, 'ok', a ? `Removed "${a.name}". Past orders keep the address they were sent to.` : 'Address removed.');
+    res.redirect('/admin/addresses');
+  } catch (e) { next(e); }
+});
+
 /* ---------------- Users ---------------- */
 router.get('/users', async (req, res, next) => {
   try {
