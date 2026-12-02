@@ -132,6 +132,12 @@ CREATE TABLE IF NOT EXISTS order_files (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS order_files_order_idx ON order_files(order_id);
+
+-- v3: drawings made in the trim designer, custom orders
+ALTER TABLE size_drawings ADD COLUMN IF NOT EXISTS design JSONB;
+ALTER TABLE size_drawings ADD COLUMN IF NOT EXISTS design_group TEXT;
+ALTER TABLE order_files ADD COLUMN IF NOT EXISTS design JSONB;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type TEXT NOT NULL DEFAULT 'standard';
 `;
 
 const DEFAULT_SETTINGS = {

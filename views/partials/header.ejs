@@ -13,7 +13,8 @@
   <nav class="nav">
     <a href="/" class="<%= path === '/' ? 'on' : '' %>">Dashboard</a>
     <a href="/orders/new" class="<%= path === '/orders/new' ? 'on' : '' %>">New order</a>
-    <a href="/orders" class="<%= path.startsWith('/orders') && path !== '/orders/new' ? 'on' : '' %>">Orders</a>
+    <a href="/orders/custom" class="<%= path === '/orders/custom' ? 'on' : '' %>">Custom order</a>
+    <a href="/orders" class="<%= path.startsWith('/orders') && path !== '/orders/new' && path !== '/orders/custom' ? 'on' : '' %>">Orders</a>
     <a href="/reports" class="<%= path.startsWith('/reports') ? 'on' : '' %>">Reports</a>
     <% if (user.role === 'admin') { %><a href="/admin" class="<%= path.startsWith('/admin') ? 'on' : '' %>">Admin</a><% } %>
   </nav>

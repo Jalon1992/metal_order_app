@@ -37,11 +37,72 @@ async function formData() {
   return { styles, sizes, suppliers, colors: colors.map((c) => c.name), finishes: finishes.map((f) => f.name), settings, catalog };
 }
 
+/* ---------------- Custom orders ---------------- */
+router.get('/orders/custom', async (req, res, next) => {
+  try {
+    const data = await formData();
+    let draft = null; let files = [];
+    if (req.query.draft) {
+      draft = await db.one("SELECT * FROM orders WHERE id=$1 AND status='draft' AND order_type='custom'", [req.query.draft]);
+      if (draft) files = (await db.all('SELECT id, filename, design FROM order_files WHERE order_id=$1 ORDER BY id', [draft.id]))
+        .map((f) => ({ id: f.id, filename: f.filename, design: f.design, url: `/orders/${draft.id}/files/${f.id}` }));
+    }
+    res.render('custom_order', { title: draft ? 'Edit custom order' : 'Custom order', ...data, draft, files });
+  } catch (e) { next(e); }
+});
+
+router.post('/orders/custom/preview', async (req, res, next) => {
+  const client = await db.pool.connect();
+  try {
+    const b = req.body;
+    const settings = await db.getSettings();
+    const sup = b.supplier_id ? await db.one('SELECT * FROM suppliers WHERE id=$1', [b.supplier_id]) : null;
+    const items = cleanItems(b.items_json, settings.length_default_unit);
+    let drawingsIn = [];
+    try { drawingsIn = JSON.parse(b.drawings_json || '[]'); } catch { drawingsIn = []; }
+    if (!Array.isArray(drawingsIn)) drawingsIn = [];
+    const vals = [sup ? sup.id : null, supplierSnapshot(sup), b.color || null, b.finish || null, (b.job_name || '').trim() || null,
+      (b.ship_to || '').trim() || null, b.needed_by || null, (b.notes || '').trim() || null, JSON.stringify(items)];
+    await client.query('BEGIN');
+    let id = b.id && (await client.query("SELECT id FROM orders WHERE id=$1 AND status='draft' AND order_type='custom'", [b.id])).rows[0] ? b.id : null;
+    if (id) {
+      await client.query(`UPDATE orders SET supplier_id=$1, supplier_snapshot=$2, color=$3, finish=$4, job_name=$5, ship_to=$6, needed_by=$7,
+        notes=$8, items=$9, updated_at=now() WHERE id=$10`, [...vals, id]);
+    } else {
+      id = (await client.query(`INSERT INTO orders(order_type, style_name, size_label, attach_drawings, supplier_id, supplier_snapshot, color, finish,
+        job_name, ship_to, needed_by, notes, items, created_by) VALUES ('custom','Custom order','',TRUE,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [...vals, req.user.id])).rows[0].id;
+    }
+    // Sync the order's drawings with what the form sent
+    const keep = [];
+    for (const dIn of drawingsIn.slice(0, 20)) {
+      const design = drawings.cleanDesign(dIn.design);
+      const fileId = parseInt(dIn.id, 10) || null;
+      if (fileId && !dIn.png) { keep.push(fileId); continue; }
+      if (!design) continue;
+      const { mime, data } = drawings.fromDataUrl(dIn.png);
+      const filename = drawings.safeName(design.title || 'Custom trim', mime);
+      if (fileId) {
+        const r = await client.query('UPDATE order_files SET filename=$1, mime=$2, data=$3, design=$4 WHERE id=$5 AND order_id=$6 RETURNING id', [filename, mime, data, design, fileId, id]);
+        if (r.rowCount) { keep.push(fileId); continue; }
+      }
+      keep.push((await client.query('INSERT INTO order_files(order_id, filename, mime, data, design) VALUES ($1,$2,$3,$4,$5) RETURNING id', [id, filename, mime, data, design])).rows[0].id);
+    }
+    await client.query('DELETE FROM order_files WHERE order_id=$1 AND NOT (id = ANY($2::int[]))', [id, keep]);
+    await client.query('COMMIT');
+    res.redirect(`/orders/${id}/preview`);
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (/drawing/i.test(e.message)) { flash(req, 'error', e.message); return res.redirect('/orders/custom' + (req.body.id ? '?draft=' + req.body.id : '')); }
+    next(e);
+  } finally { client.release(); }
+});
+
 router.get('/orders/new', async (req, res, next) => {
   try {
     const data = await formData();
     let draft = null;
     if (req.query.draft) draft = await db.one("SELECT * FROM orders WHERE id=$1 AND status='draft'", [req.query.draft]);
+    if (draft && draft.order_type === 'custom') return res.redirect(`/orders/custom?draft=${draft.id}`);
     res.render('order_form', { title: draft ? 'Edit order' : 'New order', ...data, draft });
   } catch (e) { next(e); }
 });
@@ -111,9 +172,14 @@ router.get('/orders/:id/preview', async (req, res, next) => {
     if (!order.color) problems.push('No color selected.');
     if (!order.finish) problems.push('No finish selected.');
     if (!order.items.some((i) => i.qty > 0)) problems.push('No items have a quantity.');
+    if (order.order_type === 'custom' && order.items.some((i) => i.qty > 0 && !(i.length_in > 0) && i.kind === 'metal')) problems.push('Some metal lines have no length.');
     const peek = `${settings.po_prefix}${settings.po_next}`;
-    const sizeFiles = await db.all('SELECT id, filename, mime FROM size_drawings WHERE size_id=$1 AND data IS NOT NULL ORDER BY id', [order.size_id || 0]);
-    res.render('order_preview', { title: 'Preview purchase order', order, problems, peek, settings, files: order.attach_drawings ? sizeFiles : [], sizeFiles });
+    const custom = order.order_type === 'custom';
+    const sizeFiles = custom
+      ? (await db.all('SELECT id, filename, mime FROM order_files WHERE order_id=$1 ORDER BY id', [order.id])).map((f) => ({ ...f, url: `/orders/${order.id}/files/${f.id}` }))
+      : (await db.all('SELECT id, filename, mime FROM size_drawings WHERE size_id=$1 AND data IS NOT NULL ORDER BY id', [order.size_id || 0])).map((f) => ({ ...f, url: `/drawings/${f.id}` }));
+    const editUrl = custom ? `/orders/custom?draft=${order.id}` : `/orders/new?draft=${order.id}`;
+    res.render('order_preview', { title: 'Preview purchase order', order, problems, peek, settings, files: custom || order.attach_drawings ? sizeFiles : [], sizeFiles, editUrl, custom });
   } catch (e) { next(e); }
 });
 
@@ -123,7 +189,8 @@ router.get('/orders/:id/pdf', async (req, res, next) => {
     if (!order) return next();
     let pdf = order.pdf;
     if (!pdf) {
-      const files = order.attach_drawings ? await sizeDrawings(order.size_id) : [];
+      const files = order.order_type === 'custom' ? await db.all('SELECT filename, mime, data FROM order_files WHERE order_id=$1 ORDER BY id', [order.id])
+        : order.attach_drawings ? await sizeDrawings(order.size_id) : [];
       pdf = await buildPoPdf(await orderForPdf(order), await db.getSettings(), { draft: true, drawings: files });
     }
     const name = `${order.po_number || 'PO-preview-' + order.id}.pdf`;
@@ -161,11 +228,14 @@ router.post('/orders/:id/duplicate', async (req, res, next) => {
     const o = await db.one('SELECT * FROM orders WHERE id=$1', [req.params.id]);
     if (!o) return next();
     const r = await db.one(`INSERT INTO orders(style_id,size_id,style_name,size_label,supplier_id,supplier_snapshot,color,trim_color,finish,
-      job_name,ship_to,notes,items,attach_drawings,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+      job_name,ship_to,notes,items,attach_drawings,order_type,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
     [o.style_id, o.size_id, o.style_name, o.size_label, o.supplier_id, o.supplier_snapshot, o.color, null, o.finish,
-      o.job_name, o.ship_to, o.notes, JSON.stringify(o.items), o.attach_drawings, req.user.id]);
+      o.job_name, o.ship_to, o.notes, JSON.stringify(o.items), o.attach_drawings, o.order_type, req.user.id]);
+    if (o.order_type === 'custom') {
+      await db.q('INSERT INTO order_files(order_id, filename, mime, data, design) SELECT $1, filename, mime, data, design FROM order_files WHERE order_id=$2', [r.id, o.id]);
+    }
     flash(req, 'ok', `Copied ${o.po_number || 'order'} into a new draft.`);
-    res.redirect(`/orders/new?draft=${r.id}`);
+    res.redirect(o.order_type === 'custom' ? `/orders/custom?draft=${r.id}` : `/orders/new?draft=${r.id}`);
   } catch (e) { next(e); }
 });
 

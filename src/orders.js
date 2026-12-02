@@ -42,7 +42,8 @@ async function emailOrder(order, settings, sender, files = []) {
   if (!sup.email) throw new Error('Supplier has no email address.');
   const vars = {
     po: order.po_number, company: settings.company_name, company_phone: settings.company_phone,
-    supplier: sup.name, supplier_contact: sup.contact_name || sup.name, style: order.style_name, size: order.size_label,
+    supplier: sup.name, supplier_contact: sup.contact_name || sup.name,
+    style: order.order_type === 'custom' ? 'custom order' : order.style_name, size: order.order_type === 'custom' ? '' : order.size_label,
     color: order.color, finish: order.finish, job: order.job_name || '',
     user: sender ? sender.name : '', needed_by: order.needed_by ? String(order.needed_by).slice(0, 10) : '',
   };
@@ -55,8 +56,8 @@ async function emailOrder(order, settings, sender, files = []) {
     cc: cc.filter(Boolean).join(','),
     bcc: bcc.join(','),
     replyTo: (sender && sender.email) || settings.company_email || undefined,
-    subject: fill(settings.email_subject, vars),
-    text: fill(settings.email_body, vars),
+    subject: fill(settings.email_subject, vars).replace(/\s{2,}/g, ' ').trim(),
+    text: fill(settings.email_body, vars).replace(/[ \t]{2,}/g, ' '),
     attachments: [{ filename: `${order.po_number}.pdf`, content: order.pdf, contentType: 'application/pdf' },
       ...files.map((f) => ({ filename: f.filename, content: f.data, contentType: f.mime }))],
   });
@@ -75,14 +76,20 @@ async function placeOrder(orderId, user) {
     order = r.rows[0];
     const sup = order.supplier_id ? (await client.query('SELECT * FROM suppliers WHERE id=$1', [order.supplier_id])).rows[0] : null;
     if (!sup) throw new Error('Please choose a supplier before placing the order.');
+    const custom = order.order_type === 'custom';
     if (!order.items.some((i) => Number(i.qty) > 0)) throw new Error('Order has no items with a quantity.');
     order.supplier_snapshot = supplierSnapshot(sup);
     order.po_number = await assignPoNumber(client);
     order.placed_at = new Date();
     // Copy the size's trim drawings onto the order so history keeps them even if the size changes later
-    files = order.attach_drawings ? await sizeDrawings(order.size_id) : [];
-    for (const f of files) {
-      await client.query('INSERT INTO order_files(order_id, filename, mime, data) VALUES ($1,$2,$3,$4)', [order.id, f.filename, f.mime, f.data]);
+    if (custom) {
+      // Custom orders carry their own drawings, made while building the order
+      files = (await client.query('SELECT id, filename, mime, data FROM order_files WHERE order_id=$1 ORDER BY id', [order.id])).rows;
+    } else {
+      files = order.attach_drawings ? await sizeDrawings(order.size_id) : [];
+      for (const f of files) {
+        await client.query('INSERT INTO order_files(order_id, filename, mime, data) VALUES ($1,$2,$3,$4)', [order.id, f.filename, f.mime, f.data]);
+      }
     }
     order.pdf = await buildPoPdf(await orderForPdf(order), settings, { drawings: files });
     await client.query(

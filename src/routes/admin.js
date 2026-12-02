@@ -101,8 +101,9 @@ router.get('/sizes/:id', async (req, res, next) => {
     const items = await db.all('SELECT * FROM style_items WHERE size_id=$1 ORDER BY kind, sort, id', [size.id]);
     const others = await db.all(`SELECT z.id, s.name || ' – ' || z.label AS label FROM sizes z JOIN styles s ON s.id=z.style_id
       WHERE z.id <> $1 AND EXISTS (SELECT 1 FROM style_items i WHERE i.size_id=z.id) ORDER BY s.name, z.sort, z.label`, [size.id]);
-    const drawings = await db.all(`SELECT id, filename, mime, source_url, fetch_error, (data IS NOT NULL) AS has_data, created_at
-      FROM size_drawings WHERE size_id=$1 ORDER BY id`, [size.id]);
+    const drawings = await db.all(`SELECT d.id, d.filename, d.mime, d.source_url, d.fetch_error, (d.data IS NOT NULL) AS has_data, d.created_at, d.design,
+        (SELECT COUNT(*)::int FROM size_drawings g WHERE g.design_group = d.design_group) AS group_count
+      FROM size_drawings d WHERE d.size_id=$1 ORDER BY d.id`, [size.id]);
     const settings = await db.getSettings();
     const catalog = await getCatalog();
     res.render('admin/size', { title: `${size.style_name} ${size.label}`, size, items, others, drawings, settings, catalog, formatLength, formatItemLength });
@@ -183,10 +184,52 @@ router.post('/sizes/:id/drawings', (req, res, next) => drawingUpload.array('file
     res.redirect(`/admin/sizes/${size.id}#drawings`);
   } catch (e) { next(e); }
 });
+// Save a drawing made in the trim designer (JSON: { id?, design, png, scope: 'size' | 'style' })
+router.post('/sizes/:id/drawings/design', async (req, res) => {
+  try {
+    const size = await db.one('SELECT id, style_id FROM sizes WHERE id=$1', [req.params.id]);
+    if (!size) return res.status(404).json({ error: 'Size not found' });
+    const design = drawings.cleanDesign(req.body.design);
+    if (!design || !design.segs.length) return res.status(400).json({ error: 'The drawing has no legs.' });
+    const { mime, data } = drawings.fromDataUrl(req.body.png);
+    const filename = drawings.safeName(design.title || 'Trim drawing', mime);
+    const allSizes = req.body.scope === 'style';
+    let group = null; let count = 0;
+    if (req.body.id) {
+      const row = await db.one('SELECT * FROM size_drawings WHERE id=$1 AND size_id=$2', [req.body.id, size.id]);
+      if (!row) return res.status(404).json({ error: 'Drawing not found' });
+      group = row.design_group || (allSizes ? require('crypto').randomUUID() : null);
+      if (group) {
+        await db.q('UPDATE size_drawings SET design_group=$1 WHERE id=$2', [group, row.id]);
+        count = (await db.q('UPDATE size_drawings SET filename=$1, mime=$2, data=$3, design=$4, fetch_error=NULL WHERE design_group=$5', [filename, mime, data, design, group])).rowCount;
+      } else {
+        count = (await db.q('UPDATE size_drawings SET filename=$1, mime=$2, data=$3, design=$4, fetch_error=NULL WHERE id=$5', [filename, mime, data, design, row.id])).rowCount;
+      }
+    } else {
+      group = allSizes ? require('crypto').randomUUID() : null;
+      await db.q('INSERT INTO size_drawings(size_id, filename, mime, data, design, design_group) VALUES ($1,$2,$3,$4,$5,$6)', [size.id, filename, mime, data, design, group]);
+      count = 1;
+    }
+    if (allSizes && group) {
+      const r = await db.q(`INSERT INTO size_drawings(size_id, filename, mime, data, design, design_group)
+        SELECT z.id, $2, $3, $4, $5, $6 FROM sizes z WHERE z.style_id=$1
+          AND NOT EXISTS (SELECT 1 FROM size_drawings d WHERE d.size_id=z.id AND d.design_group=$6)`, [size.style_id, filename, mime, data, design, group]);
+      count += r.rowCount;
+    }
+    flash(req, 'ok', count > 1 ? `Saved "${design.title}" to ${count} sizes.` : `Saved "${design.title}".`);
+    res.json({ ok: true, count });
+  } catch (e) {
+    console.error(e);
+    res.status(400).json({ error: e.message });
+  }
+});
 router.post('/drawings/:id/delete', async (req, res, next) => {
   try {
-    const d = await db.one('DELETE FROM size_drawings WHERE id=$1 RETURNING size_id', [req.params.id]);
-    flash(req, 'ok', 'Drawing removed. Past orders keep their copy.');
+    const row = await db.one('SELECT id, size_id, design_group FROM size_drawings WHERE id=$1', [req.params.id]);
+    const all = row && row.design_group && req.body.all === '1';
+    const r = all ? await db.q('DELETE FROM size_drawings WHERE design_group=$1', [row.design_group]) : await db.q('DELETE FROM size_drawings WHERE id=$1', [req.params.id]);
+    const d = row;
+    flash(req, 'ok', `${all ? `Drawing removed from ${r.rowCount} sizes` : 'Drawing removed'}. Past orders keep their copy.`);
     res.redirect(d ? `/admin/sizes/${d.size_id}#drawings` : '/admin/styles');
   } catch (e) { next(e); }
 });

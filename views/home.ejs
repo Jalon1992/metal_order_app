@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
 <div class="page-head">
   <div><h1>Welcome back, <%= user.name.split(' ')[0] %></h1><div class="muted">Build a purchase order from a shed style and size.</div></div>
-  <a class="btn primary lg" href="/orders/new">+ New order</a>
+  <div class="actions"><a class="btn lg" href="/orders/custom">+ Custom order</a><a class="btn primary lg" href="/orders/new">+ New order</a></div>
 </div>
 <div class="grid g4" style="margin-bottom:20px">
   <div class="stat"><div class="label">Orders this month</div><div class="value"><%= stats.month_orders %></div></div>

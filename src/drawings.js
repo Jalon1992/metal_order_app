@@ -48,4 +48,29 @@ function sendFile(res, f, download) {
   res.send(f.data);
 }
 
-module.exports = { ALLOWED, MAX_BYTES, isAllowed, canEmbedInPdf, sniffMime, safeName, fetchDrawing, sendFile };
+/** Decode a PNG/JPEG data URL from the trim designer. */
+function fromDataUrl(url) {
+  const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=\s]+)$/.exec(String(url || ''));
+  if (!m) throw new Error('The drawing image is missing or not a PNG.');
+  const data = Buffer.from(m[2], 'base64');
+  if (data.length > MAX_BYTES) throw new Error('Drawing is larger than 10 MB');
+  const mime = sniffMime(data, m[1]);
+  if (mime !== 'image/png' && mime !== 'image/jpeg') throw new Error('The drawing image is not a PNG.');
+  return { mime, data };
+}
+
+/** Keep only the design fields we use, so stored JSON stays small and predictable. */
+function cleanDesign(d) {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.segs) || d.segs.length > 200) return null;
+  const num = (v, def = 0) => (isFinite(Number(v)) ? Number(v) : def);
+  return {
+    v: 1, title: String(d.title || '').slice(0, 120), notes: String(d.notes || '').slice(0, 200),
+    origin: { x: num(d.origin && d.origin.x, 6), y: num(d.origin && d.origin.y, 13) }, dir0: num(d.dir0),
+    segs: d.segs.map((s) => ({ len: Math.max(0, num(s.len)), angle: Math.min(180, Math.max(0, num(s.angle, 90))), dir: s.dir === 'R' ? 'R' : 'L' })),
+    hemStart: ['closed', 'open'].includes(d.hemStart) ? d.hemStart : 'none', hemEnd: ['closed', 'open'].includes(d.hemEnd) ? d.hemEnd : 'none',
+    hemLen: Math.max(0, num(d.hemLen, 0.5)), paint: d.paint === 'R' ? 'R' : 'L',
+  };
+}
+const stretchOut = (d) => (d ? d.segs.reduce((a, s) => a + s.len, 0) + ((d.hemStart !== 'none') + (d.hemEnd !== 'none')) * d.hemLen : 0);
+
+module.exports = { fromDataUrl, cleanDesign, stretchOut, ALLOWED, MAX_BYTES, isAllowed, canEmbedInPdf, sniffMime, safeName, fetchDrawing, sendFile };

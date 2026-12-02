@@ -19,8 +19,9 @@ app.use(cookieSession({
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
 }));
-app.use(express.urlencoded({ extended: true, limit: '2mb' }));
-app.use(express.json({ limit: '2mb' }));
+// Drawings from the trim designer arrive as PNG data URLs, so allow larger bodies
+app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+app.use(express.json({ limit: '20mb' }));
 app.get('/public/units.js', (req, res) => res.type('js').sendFile(path.join(__dirname, 'src', 'units.js')));
 app.use('/public', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 app.use((req, res, next) => {

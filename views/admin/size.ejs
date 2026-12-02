@@ -55,18 +55,25 @@
       <% if (d.has_data && d.mime.startsWith('image/')) { %><a href="/drawings/<%= d.id %>" target="_blank"><img src="/drawings/<%= d.id %>" alt="Trim drawing <%= d.filename %>"></a>
       <% } else if (d.has_data) { %><a class="doc" href="/drawings/<%= d.id %>" target="_blank">PDF</a>
       <% } else { %><div class="doc missing">Not downloaded</div><% } %>
-      <div class="small"><strong><%= d.filename %></strong></div>
+      <div class="small"><strong><%= d.filename %></strong><% if (d.design) { %> <span class="badge sent">Designed</span><% } %></div>
+      <% if (d.group_count > 1) { %><div class="small muted">Shared with <%= d.group_count - 1 %> other size<%= d.group_count === 2 ? '' : 's' %> of <%= size.style_name %></div><% } %>
       <% if (d.fetch_error) { %><div class="small" style="color:var(--bad)"><%= d.fetch_error %></div><% } %>
       <div class="actions" style="margin-top:6px">
+        <% if (d.design) { %><button type="button" class="btn sm" data-edit-drawing="<%= d.id %>">✎ Edit drawing</button><% } %>
         <% if (d.source_url && !d.has_data) { %><form method="post" action="/admin/drawings/<%= d.id %>/retry"><button class="btn sm">Download again</button></form><% } %>
-        <form method="post" action="/admin/drawings/<%= d.id %>/delete" onsubmit="return confirm('Remove this drawing? Past orders keep their copy.')"><button class="btn sm danger">Remove</button></form>
+        <form method="post" action="/admin/drawings/<%= d.id %>/delete" onsubmit="return confirm('Remove this drawing from this size? Past orders keep their copy.')"><button class="btn sm danger">Remove</button></form>
+        <% if (d.group_count > 1) { %><form method="post" action="/admin/drawings/<%= d.id %>/delete" onsubmit="return confirm('Remove this drawing from all <%= d.group_count %> sizes?')"><input type="hidden" name="all" value="1"><button class="btn sm danger">Remove from all</button></form><% } %>
       </div>
     </div>
   <% }) %>
   </div>
-  <form method="post" action="/admin/sizes/<%= size.id %>/drawings" enctype="multipart/form-data" class="inline" style="margin-top:14px">
+  <div class="inline" style="margin-top:14px">
+    <button type="button" class="btn primary" id="drawTrim">✎ Draw a trim</button>
+    <span class="hint">Draw the profile with lengths and bend angles; it's saved as a drawing like an uploaded one.</span>
+  </div>
+  <form method="post" action="/admin/sizes/<%= size.id %>/drawings" enctype="multipart/form-data" class="inline" style="margin-top:10px">
     <input type="file" name="files" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple required style="max-width:360px">
-    <button class="btn primary">Upload drawing</button>
+    <button class="btn">Upload drawing</button>
     <span class="hint">PNG, JPG or PDF, up to 10 MB. PNG and JPG drawings also print on the PO.</span>
   </form>
 </div>
@@ -74,7 +81,34 @@
 <form method="post" action="/admin/sizes/<%= size.id %>/delete" onsubmit="return confirm('Delete this size and its materials list?')"><button class="btn danger">Delete size</button></form>
 <template id="tpl-metal"><tr><td><input type="hidden" name="kind" value="metal"><%- partSelect('metal', catalog.profile[0] || '') %></td><td><input type="text" name="length"></td><td><input type="number" name="qty" min="0" value="1"></td><td><input type="text" name="note" placeholder="optional"></td><td><button type="button" class="linkbtn rm" aria-label="Remove">✕</button></td></tr></template>
 <template id="tpl-trim"><tr><td><input type="hidden" name="kind" value="trim"><%- partSelect('trim', '') %></td><td><input type="text" name="length"></td><td><input type="number" name="qty" min="0" value="1"></td><td><input type="text" name="note" placeholder="e.g. 40 degrees, on 3/12 pitch"></td><td><button type="button" class="linkbtn rm" aria-label="Remove">✕</button></td></tr></template>
+<script type="application/json" id="designs"><%- JSON.stringify(drawings.filter(d => d.design).map(d => ({ id: d.id, design: d.design, shared: d.group_count > 1 }))).replace(/</g, '\\u003c') %></script>
+<script type="application/json" id="trimNames"><%- JSON.stringify(items.filter(i => i.kind === 'trim').map(i => i.part)).replace(/</g, '\\u003c') %></script>
+<script src="/public/trim-designer.js"></script>
 <script>
+(function () {
+  const designs = JSON.parse(document.getElementById('designs').textContent);
+  const trimNames = JSON.parse(document.getElementById('trimNames').textContent);
+  const styleName = <%- JSON.stringify(size.style_name).replace(/</g, '\\u003c') %>;
+  const extra = (checked) => `<div><label class="check" style="font-weight:500;display:flex;gap:8px;align-items:center"><input type="checkbox" id="td-scope" ${checked ? 'checked' : ''} style="width:auto"> Use this drawing for every size of ${styleName.replace(/</g, '&lt;')}</label></div>`;
+  function openDesigner(existing) {
+    TrimDesigner.open({
+      design: existing && existing.design,
+      title: existing ? '' : (trimNames.find((n) => /special|custom/i.test(n)) || ''),
+      extraHtml: extra(existing ? existing.shared : false),
+      onSave: async ({ design, png, root }) => {
+        const res = await fetch('/admin/sizes/<%= size.id %>/drawings/design', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+          body: JSON.stringify({ id: existing ? existing.id : null, design, png, scope: root.querySelector('#td-scope').checked ? 'style' : 'size' }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || 'Could not save the drawing.');
+        location.hash = 'drawings'; location.reload();
+      },
+    });
+  }
+  document.getElementById('drawTrim').addEventListener('click', () => openDesigner(null));
+  document.querySelectorAll('[data-edit-drawing]').forEach((b) => b.addEventListener('click', () => openDesigner(designs.find((d) => String(d.id) === b.dataset.editDrawing))));
+})();
 document.addEventListener('click', (e) => { if (e.target.classList.contains('rm')) e.target.closest('tr').remove(); });
 document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
   const tr = document.getElementById('tpl-' + b.dataset.add).content.firstElementChild.cloneNode(true);

@@ -92,6 +92,17 @@ You can also edit any size by hand (Admin → Styles → style → size). Profil
 ## Trim drawings
 Upload a PNG, JPG or PDF on a size's setup page (or import them from the TrimDrawings column). Sizes without a drawing are fine. When an order is for a size with a drawing, the order form shows it with an **Attach the trim drawing** checkbox. Attached drawings print on a page of the PO PDF (PNG/JPG) and go with the supplier email as files. Each placed order keeps its own copy, so changing a size's drawing later doesn't alter past orders.
 
+## Trim drawing designer
+On a size's setup page, **✎ Draw a trim** opens the designer:
+- Click on the grid to place bend points (angles snap to 5°, lengths to 1/8"), or type exact leg lengths and bend angles in the table. The bend angle is the inside angle between legs (90° = square); L / R is the turn direction.
+- Add a closed or open hem to either edge, mirror or rotate the profile, and flip which side gets the color.
+- Stretch-out (girth) is calculated as you draw.
+- Tick **Use this drawing for every size of …** to put it on all sizes of the style. Editing it later updates every size that shares it.
+Designed drawings are saved as PNGs like uploaded ones and can be reopened and edited.
+
+## Custom orders
+**Custom order** (top menu) builds a PO that isn't tied to a shed style: pick products from the catalog (metal profiles and trim pieces), type lengths and quantities, and draw any custom trims with the same designer. Each drawn trim gets an order line automatically (named after the drawing, with its stretch-out in the note). Drawings print on the PO and go with the email, and are kept with the order.
+
 ## Roles
 - **Admin:** everything, including the back end.
 - **User:** create and place orders, view order history and reports, change their own password.

@@ -7,7 +7,7 @@
 <div class="page-head">
   <div><h1>Preview purchase order</h1><div class="muted">Check everything below. Nothing is sent until you click <strong>Place order</strong>.</div></div>
   <div class="actions">
-    <a class="btn" href="/orders/new?draft=<%= order.id %>">← Edit order</a>
+    <a class="btn" href="<%= editUrl %>">← Edit order</a>
     <form method="post" action="/orders/<%= order.id %>/delete" class="inline-form" onsubmit="return confirm('Discard this draft?')"><button class="btn danger">Discard</button></form>
   </div>
 </div>
@@ -18,8 +18,9 @@
       <h3>Order</h3>
       <dl class="kv">
         <dt>PO #</dt><dd><%= peek %> <span class="muted small">(assigned when placed)</span></dd>
+        <% if (custom) { %><dt>Type</dt><dd>Custom order</dd><% } else { %>
         <dt>Style</dt><dd><%= order.style_name %></dd>
-        <dt>Size</dt><dd><%= order.size_label %></dd>
+        <dt>Size</dt><dd><%= order.size_label %></dd><% } %>
         <dt>Color</dt><dd><%= order.color || '—' %></dd>
         <dt>Finish</dt><dd><%= order.finish || '—' %></dd>
         <% if (order.job_name) { %><dt>Job</dt><dd><%= order.job_name %></dd><% } %>
@@ -36,11 +37,11 @@
     </div>
     <% if (sizeFiles.length) { %>
     <div class="card">
-      <h3>Trim drawing</h3>
+      <h3><%= custom ? 'Custom trim drawings' : 'Trim drawing' %></h3>
       <% if (files.length) { %>
-        <% files.forEach(f => { %><div><a href="/drawings/<%= f.id %>" target="_blank"><%= f.filename %></a></div><% }) %>
+        <% files.forEach(f => { %><div><a href="<%= f.url %>" target="_blank"><%= f.filename %></a></div><% }) %>
         <div class="muted small">Printed on the PO and attached to the email.</div>
-      <% } else { %><div class="muted">Not attached. <a href="/orders/new?draft=<%= order.id %>">Edit order</a> to include it.</div><% } %>
+      <% } else { %><div class="muted">Not attached. <a href="<%= editUrl %>">Edit order</a> to include it.</div><% } %>
     </div>
     <% } %>
     <div class="card">

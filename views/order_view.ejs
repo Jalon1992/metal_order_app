@@ -21,7 +21,7 @@
     <div class="card">
       <h3>Details</h3>
       <dl class="kv">
-        <dt>Style</dt><dd><%= order.style_name %></dd><dt>Size</dt><dd><%= order.size_label %></dd>
+        <% if (order.order_type === 'custom') { %><dt>Type</dt><dd>Custom order</dd><% } else { %><dt>Style</dt><dd><%= order.style_name %></dd><dt>Size</dt><dd><%= order.size_label %></dd><% } %>
         <dt>Color</dt><dd><%= order.color %></dd>
         <dt>Finish</dt><dd><%= order.finish %></dd>
         <% if (order.job_name) { %><dt>Job</dt><dd><%= order.job_name %></dd><% } %>
