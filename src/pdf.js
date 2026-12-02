@@ -92,11 +92,10 @@ function buildPoPdf(order, settings, { draft = false, drawings = [] } = {}) {
     const noteW = hasNotes ? 120 : 0;
     const cols = [
       { key: 'n', label: '#', w: 28, align: 'left' },
-      { key: 'part', label: 'Part / Description', w: W - 28 - noteW - 80 - 50 - 70, align: 'left' },
+      { key: 'part', label: 'Part / Description', w: W - 28 - noteW - 90 - 60, align: 'left' },
       ...(hasNotes ? [{ key: 'note', label: 'Bend / pitch', w: noteW, align: 'left' }] : []),
-      { key: 'len', label: 'Length', w: 80, align: 'right' },
-      { key: 'qty', label: 'Qty', w: 50, align: 'right' },
-      { key: 'lf', label: 'Lin. Ft', w: 70, align: 'right' },
+      { key: 'len', label: 'Length', w: 90, align: 'right' },
+      { key: 'qty', label: 'Qty', w: 60, align: 'right' },
     ];
     const bottomLimit = () => doc.page.height - doc.page.margins.bottom - 20;
     const drawHead = () => {
@@ -142,11 +141,10 @@ function buildPoPdf(order, settings, { draft = false, drawings = [] } = {}) {
       doc.moveTo(L, y).lineTo(R, y).lineWidth(0.5).strokeColor(LINE).stroke();
       y += 5;
       doc.font('Helvetica-Bold').fontSize(10).fillColor(INK);
-      const qtyCol = cols[cols.length - 2], lfCol = cols[cols.length - 1];
-      const beforeQty = cols.slice(0, -2).reduce((a, c) => a + c.w, 0);
-      doc.text(`${title} total`, L + 4, y, { width: beforeQty - 8, align: 'right' });
+      const qtyCol = cols[cols.length - 1];
+      const beforeQty = cols.slice(0, -1).reduce((a, c) => a + c.w, 0);
+      doc.text(`${title} total pieces`, L + 4, y, { width: beforeQty - 8, align: 'right' });
       doc.text(String(pcs), L + beforeQty + 4, y, { width: qtyCol.w - 8, align: 'right' });
-      doc.text(fmtNum(lf), R - lfCol.w + 4, y, { width: lfCol.w - 8, align: 'right' });
       y += 26;
       grand.pieces += pcs; grand.lf += lf;
     }
@@ -154,8 +152,7 @@ function buildPoPdf(order, settings, { draft = false, drawings = [] } = {}) {
     ensure(40, false);
     doc.rect(L, y, W, 26).fill(BAND);
     doc.font('Helvetica-Bold').fontSize(11).fillColor(INK)
-      .text(`Total pieces: ${grand.pieces}`, L + 10, y + 8, { width: W / 2 })
-      .text(`Total linear feet: ${fmtNum(grand.lf)}`, L + W / 2, y + 8, { width: W / 2 - 10, align: 'right' });
+      .text(`Total pieces: ${grand.pieces}`, L + 10, y + 8, { width: W - 20, align: 'right' });
     y += 42;
 
     const block = (title, body) => {
