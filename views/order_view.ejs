@@ -28,6 +28,13 @@
         <% if (order.needed_by) { %><dt>Needed by</dt><dd><%= fmtDate(order.needed_by) %></dd><% } %>
       </dl>
     </div>
+    <% if (files.length) { %>
+    <div class="card">
+      <h3>Attachments</h3>
+      <% files.forEach(f => { %><div><a href="/orders/<%= order.id %>/files/<%= f.id %>" target="_blank"><%= f.filename %></a> <a class="small" href="/orders/<%= order.id %>/files/<%= f.id %>?download=1">download</a></div><% }) %>
+      <div class="muted small">Sent with the PO. This copy is kept even if the size's drawing changes later.</div>
+    </div>
+    <% } %>
     <div class="card">
       <h3>Status</h3>
       <form method="post" action="/orders/<%= order.id %>/status" class="inline">

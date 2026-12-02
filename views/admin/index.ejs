@@ -13,7 +13,7 @@
     <li><a href="/admin/settings#email">Email sending</a> <%= (settings.smtp_host || settings.resend_api_key) && settings.mail_from ? '✓' : '— not configured yet' %></li>
     <li><a href="/admin/suppliers">Add suppliers</a> <%= counts.suppliers ? '✓' : '' %></li>
     <li><a href="/admin/import">Upload metal &amp; trim lists</a> (CSV) or <a href="/admin/styles">enter them by hand</a> <%= counts.items ? '✓' : '' %></li>
-    <li><a href="/admin/options">Review colors &amp; finishes</a></li>
+    <li><a href="/admin/options">Review the catalog: metal profiles, trim pieces, colors &amp; finishes</a></li>
     <li><a href="/admin/users">Add users</a></li>
   </ol>
 </div>

@@ -30,7 +30,14 @@ async function assignPoNumber(client) {
   return prefix + n;
 }
 
-async function emailOrder(order, settings, sender) {
+/** Drawings for a size that should go on the order (image/PDF data). */
+async function sizeDrawings(sizeId) {
+  if (!sizeId) return [];
+  return db.all('SELECT id, filename, mime, data FROM size_drawings WHERE size_id=$1 AND data IS NOT NULL ORDER BY id', [sizeId]);
+}
+const orderFiles = (orderId) => db.all('SELECT id, filename, mime, data FROM order_files WHERE order_id=$1 ORDER BY id', [orderId]);
+
+async function emailOrder(order, settings, sender, files = []) {
   const sup = order.supplier_snapshot || {};
   if (!sup.email) throw new Error('Supplier has no email address.');
   const vars = {
@@ -50,7 +57,8 @@ async function emailOrder(order, settings, sender) {
     replyTo: (sender && sender.email) || settings.company_email || undefined,
     subject: fill(settings.email_subject, vars),
     text: fill(settings.email_body, vars),
-    attachments: [{ filename: `${order.po_number}.pdf`, content: order.pdf, contentType: 'application/pdf' }],
+    attachments: [{ filename: `${order.po_number}.pdf`, content: order.pdf, contentType: 'application/pdf' },
+      ...files.map((f) => ({ filename: f.filename, content: f.data, contentType: f.mime }))],
   });
   return sup.email;
 }
@@ -59,7 +67,7 @@ async function emailOrder(order, settings, sender) {
 async function placeOrder(orderId, user) {
   const settings = await db.getSettings();
   const client = await db.pool.connect();
-  let order;
+  let order; let files = [];
   try {
     await client.query('BEGIN');
     const r = await client.query("SELECT * FROM orders WHERE id=$1 AND status='draft' FOR UPDATE", [orderId]);
@@ -71,7 +79,12 @@ async function placeOrder(orderId, user) {
     order.supplier_snapshot = supplierSnapshot(sup);
     order.po_number = await assignPoNumber(client);
     order.placed_at = new Date();
-    order.pdf = await buildPoPdf(await orderForPdf(order), settings);
+    // Copy the size's trim drawings onto the order so history keeps them even if the size changes later
+    files = order.attach_drawings ? await sizeDrawings(order.size_id) : [];
+    for (const f of files) {
+      await client.query('INSERT INTO order_files(order_id, filename, mime, data) VALUES ($1,$2,$3,$4)', [order.id, f.filename, f.mime, f.data]);
+    }
+    order.pdf = await buildPoPdf(await orderForPdf(order), settings, { drawings: files });
     await client.query(
       "UPDATE orders SET po_number=$1, status='placed', placed_at=$2, supplier_snapshot=$3, pdf=$4, updated_at=now() WHERE id=$5",
       [order.po_number, order.placed_at, order.supplier_snapshot, order.pdf, order.id]);
@@ -80,13 +93,14 @@ async function placeOrder(orderId, user) {
     await client.query('ROLLBACK').catch(() => {});
     throw e;
   } finally { client.release(); }
-  const sendResult = await trySend(order, settings, user);
+  const sendResult = await trySend(order, settings, user, files);
   return { order, ...sendResult };
 }
 
-async function trySend(order, settings, user) {
+async function trySend(order, settings, user, files) {
   try {
-    const to = await emailOrder(order, settings, user);
+    if (!files) files = await orderFiles(order.id);
+    const to = await emailOrder(order, settings, user, files);
     await db.q("UPDATE orders SET status=CASE WHEN status='placed' THEN 'sent' ELSE status END, email_status='sent', email_to=$1, email_error=NULL, emailed_at=now() WHERE id=$2", [to, order.id]);
     return { emailed: true, to };
   } catch (e) {
@@ -98,4 +112,4 @@ async function trySend(order, settings, user) {
 
 const STATUS_LABELS = { draft: 'Draft', placed: 'Placed – not emailed', sent: 'Sent', received: 'Received', cancelled: 'Cancelled' };
 
-module.exports = { placeOrder, trySend, supplierSnapshot, orderForPdf, STATUS_LABELS, formatLength };
+module.exports = { placeOrder, trySend, sizeDrawings, orderFiles, supplierSnapshot, orderForPdf, STATUS_LABELS, formatLength };

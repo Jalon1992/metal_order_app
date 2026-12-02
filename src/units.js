@@ -58,11 +58,29 @@ function formatLength(inches) {
     inStr += `-${frac / g}/${16 / g}`;
   }
   if (ft === 0) return `${inStr}"`;
+  if (whole === 0 && !frac) return `${ft}'`;
   return `${ft}' ${inStr}"`;
+}
+
+// Inches only, e.g. 82" or 81-1/2"
+function formatInches(inches) {
+  const n = Number(inches);
+  if (!isFinite(n) || n <= 0) return '';
+  const s = Math.round(n * 16);
+  const whole = Math.floor(s / 16), frac = s % 16;
+  if (!frac) return `${whole}"`;
+  const g = gcd(frac, 16);
+  return `${whole}-${frac / g}/${16 / g}"`;
+}
+
+// Metal panels can be shown in inches (default) or feet-inches; trim always feet-inches.
+function formatItemLength(item, metalFormat) {
+  if (item.kind === 'metal' && metalFormat !== 'ftin') return formatInches(item.length_in);
+  return formatLength(item.length_in);
 }
 
 const linearFeet = (lengthIn, qty) => (Number(lengthIn) * Number(qty)) / 12;
 const fmtNum = (n, d = 1) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-const Units = { parseLength, formatLength, linearFeet, fmtNum };
+const Units = { parseLength, formatLength, formatInches, formatItemLength, linearFeet, fmtNum };
 if (typeof module !== 'undefined' && module.exports) module.exports = Units; else window.Units = Units; // shared with the browser

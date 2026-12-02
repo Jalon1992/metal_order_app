@@ -2,7 +2,7 @@
 
 A web app for ordering shed metal and trim from suppliers.
 
-- **Admin back end:** shed styles → sizes → metal panel and trim lists (length + qty), bulk CSV upload/export, suppliers, users, colors & finishes, company info, PO numbering, email settings.
+- **Admin back end:** shed styles → sizes → metal panel and trim lists (profile/trim piece from dropdowns, length, qty, bend/pitch note), a trim drawing per size, bulk CSV upload/export, suppliers, users, a catalog of metal profiles, trim pieces, colors and finishes, company info, PO numbering, email settings.
 - **Ordering:** pick a style and size, and the metal and trim list fills in (you can still edit it). Then pick the supplier, color and finish, preview the PDF purchase order, and click **Place order**. The PO gets the next number, the PDF is saved, and it's emailed to the supplier with the PDF attached.
 - **History:** every placed PO keeps its original PDF. Search, filter, view, download, resend, mark received/cancelled, or copy it into a new order.
 - **Reports:** order counts, pieces and linear feet by month, supplier, style/size, color/finish, user and part. Export to CSV.
@@ -53,14 +53,33 @@ After saving, use **Send test email** on the Settings page.
 
 ## Loading metal & trim lists
 
-**Admin → Import / export → Upload CSV** (Excel or Google Sheets: save/download as CSV):
+**Admin → Import / export → Upload CSV**. Two layouts are recognized automatically.
+
+### Template layout (Style, Size, MetalLengths, TrimDrawings)
+
+One row per size with the measurements written out, e.g.
+
+```
+9 pcs. 51”
+9 pcs. 33”
+Denver Eave: 3 pcs. 10’   40 degrees
+Ridge Cap: 1 pcs. 10’
+           1 pcs. 12’
+```
+
+- Lines without a name are metal panels (lengths in inches) and get the metal profile you pick on the upload form.
+- `Name: qty pcs. length` lines are trim pieces (lengths in feet). Text after the length (`40 degrees`, `/ 6/12 Pitch`, `on 3/12`) becomes the line's bend / pitch note. A name line with only a note (`Denver Eave: 6/12 Pitch`) applies it to the indented lines under it.
+- A link in **TrimDrawings** is downloaded and attached to that size as its trim drawing. Re-importing the same file doesn't duplicate drawings.
+- Style names that look like typos of a more common name (e.g. “Carraige House”) are merged into it; the result lists every merge.
+- New profile and trim names are added to the catalog.
+
+### Line-per-part layout (Excel or Google Sheets: save/download as CSV)
 
 ```csv
-style,size,type,part,length,qty
-Lofted Barn,10x12,metal,29ga PBR roof panel,12' 6",14
-Lofted Barn,10x12,metal,29ga PBR wall panel,8' 0",24
-Lofted Barn,10x12,trim,Ridge cap,10' 6",2
-Lofted Barn,10x12,trim,Pancake screws (bag of 250),,2
+style,size,type,part,length,qty,note
+Lofted Barn,10x12,metal,Metal Panel,51",9,
+Lofted Barn,10x12,trim,Denver Eave,10',3,40 degrees
+Lofted Barn,10x12,trim,Pancake screws (bag of 250),,2,
 ```
 
 - `type` is `metal` or `trim`.
@@ -68,7 +87,10 @@ Lofted Barn,10x12,trim,Pancake screws (bag of 250),,2
 - Styles and sizes are created automatically. **Replace** mode overwrites the lists for the sizes in the file. **Add** mode appends to them.
 - **Export all materials** downloads the same format, so you can edit in a spreadsheet and re-upload.
 
-You can also edit any size by hand (Admin → Styles → style → size), or copy one size's list into another and adjust it.
+You can also edit any size by hand (Admin → Styles → style → size). Profiles and trim pieces are picked from dropdowns (managed under **Admin → Catalog**; “+ New …” in a dropdown adds one on the spot), and each line has a bend / pitch note. You can copy one size's list into another and adjust it.
+
+## Trim drawings
+Upload a PNG, JPG or PDF on a size's setup page (or import them from the TrimDrawings column). Sizes without a drawing are fine. When an order is for a size with a drawing, the order form shows it with an **Attach the trim drawing** checkbox. Attached drawings print on a page of the PO PDF (PNG/JPG) and go with the supplier email as files. Each placed order keeps its own copy, so changing a size's drawing later doesn't alter past orders.
 
 ## Roles
 - **Admin:** everything, including the back end.

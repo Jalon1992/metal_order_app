@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS style_items (
 CREATE INDEX IF NOT EXISTS style_items_size_idx ON style_items(size_id);
 CREATE TABLE IF NOT EXISTS options (
   id SERIAL PRIMARY KEY,
-  type TEXT NOT NULL CHECK (type IN ('color','finish')),
+  type TEXT NOT NULL CHECK (type IN ('color','finish','profile','trim')),
   name TEXT NOT NULL,
   sort INTEGER NOT NULL DEFAULT 0,
   active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -106,6 +106,32 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
 CREATE INDEX IF NOT EXISTS orders_placed_idx ON orders(placed_at);
+
+-- v2: notes on lines, catalog types, trim drawings
+ALTER TABLE style_items ADD COLUMN IF NOT EXISTS note TEXT;
+ALTER TABLE options DROP CONSTRAINT IF EXISTS options_type_check;
+ALTER TABLE options ADD CONSTRAINT options_type_check CHECK (type IN ('color','finish','profile','trim'));
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS attach_drawings BOOLEAN NOT NULL DEFAULT TRUE;
+CREATE TABLE IF NOT EXISTS size_drawings (
+  id SERIAL PRIMARY KEY,
+  size_id INTEGER NOT NULL REFERENCES sizes(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  data BYTEA,
+  source_url TEXT,
+  fetch_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS size_drawings_size_idx ON size_drawings(size_id);
+CREATE TABLE IF NOT EXISTS order_files (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS order_files_order_idx ON order_files(order_id);
 `;
 
 const DEFAULT_SETTINGS = {
@@ -117,6 +143,7 @@ const DEFAULT_SETTINGS = {
   po_prefix: 'PO-',
   po_next: '1001',
   length_default_unit: 'in',
+  metal_length_format: 'in',
   email_provider: 'smtp',
   smtp_host: '',
   smtp_port: '587',
@@ -147,15 +174,22 @@ async function migrate() {
     ]);
     console.log(`Created initial admin user ${email}${process.env.ADMIN_PASSWORD ? '' : ' with password "changeme123" (change it!)'}`);
   }
-  const opt = await one('SELECT COUNT(*)::int AS n FROM options');
-  if (opt.n === 0) {
-    const colors = ['Galvalume', 'White', 'Light Stone', 'Tan', 'Clay', 'Burnished Slate', 'Charcoal', 'Black', 'Barn Red', 'Rustic Red', 'Hunter Green', 'Gallery Blue'];
-    const finishes = ['Standard Paint', 'Premium (PVDF)', 'Textured / Matte', 'Bare Galvalume'];
+  const seeds = {
+    color: ['Galvalume', 'White', 'Light Stone', 'Tan', 'Clay', 'Burnished Slate', 'Charcoal', 'Black', 'Barn Red', 'Rustic Red', 'Hunter Green', 'Gallery Blue'],
+    finish: ['Standard Paint', 'Premium (PVDF)', 'Textured / Matte', 'Bare Galvalume'],
+    profile: ['Metal Panel'],
+    trim: ['Denver Eave', 'Ridge Cap', 'Mini Corners', 'Upper Gambrel', 'Lower Gambrel'],
+  };
+  for (const [type, names] of Object.entries(seeds)) {
+    const has = await one('SELECT COUNT(*)::int AS n FROM options WHERE type=$1', [type]);
+    if (has.n) continue;
     let i = 0;
-    for (const c of colors) await q("INSERT INTO options(type,name,sort) VALUES ('color',$1,$2)", [c, i++]);
-    i = 0;
-    for (const f of finishes) await q("INSERT INTO options(type,name,sort) VALUES ('finish',$1,$2)", [f, i++]);
+    for (const n of names) await q('INSERT INTO options(type,name,sort) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [type, n, i++]);
   }
+  // Any part already used in a material list belongs in the catalog
+  await q(`INSERT INTO options(type,name,sort) SELECT DISTINCT CASE WHEN kind='metal' THEN 'profile' ELSE 'trim' END, part, 100
+    FROM style_items ON CONFLICT DO NOTHING`);
+  await q('UPDATE options SET sort=100 WHERE sort >= 999');
 }
 
 // Env vars override DB settings for email so secrets can live in Railway variables.

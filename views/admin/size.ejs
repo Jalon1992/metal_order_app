@@ -1,4 +1,16 @@
 <%- include('../partials/header') %>
+<%
+  const metalFmt = settings.metal_length_format;
+  const lists = { metal: catalog.profile, trim: catalog.trim };
+  const partSelect = (kind, value) => {
+    const opts = lists[kind].slice();
+    if (value && !opts.includes(value)) opts.unshift(value);
+    return `<select name="part" class="part" aria-label="${kind === 'metal' ? 'Metal profile' : 'Trim piece'}">` +
+      (value ? '' : `<option value="">Choose ${kind === 'metal' ? 'profile' : 'trim piece'}…</option>`) +
+      opts.map(o => `<option${o === value ? ' selected' : ''}>${o.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')}</option>`).join('') +
+      `<option value="__new__">+ New ${kind === 'metal' ? 'profile' : 'trim piece'}…</option></select>`;
+  };
+%>
 <div class="page-head">
   <div><a href="/admin/styles/<%= size.style_id %>" class="small">← <%= size.style_name %></a><h1><%= size.style_name %> · <%= size.label %></h1><div class="muted">Metal and trim pulled into the order form for this size.</div></div>
   <% if (others.length) { %>
@@ -15,34 +27,82 @@
       <div class="field"><label>Size label</label><input type="text" name="label" value="<%= size.label %>" required></div>
       <div class="field"><label>Sort order</label><input type="number" name="sort" value="<%= size.sort %>"></div>
     </div>
-    <% [['metal','Metal panels'],['trim','Trim & accessories']].forEach(([k, label]) => { %>
+    <% [['metal','Metal panels','Profile'],['trim','Trim & accessories','Trim piece']].forEach(([k, label, col]) => { %>
       <div class="section-label"><h3 style="margin:0"><%= label %></h3><button type="button" class="btn sm" data-add="<%= k %>">+ Add line</button></div>
       <div class="table-wrap"><table class="t edit">
-        <thead><tr><th style="width:24px"></th><th>Part / description</th><th style="width:160px">Length</th><th style="width:110px">Qty</th><th style="width:40px"></th></tr></thead>
+        <thead><tr><th style="width:34%"><%= col %></th><th style="width:130px">Length</th><th style="width:90px">Qty</th><th>Bend / pitch / note</th><th style="width:40px"></th></tr></thead>
         <tbody id="tb-<%= k %>">
         <% items.filter(i => i.kind === k).forEach(i => { %>
-          <tr><td class="muted">⋮</td><td><input type="hidden" name="kind" value="<%= k %>"><input type="text" name="part" value="<%= i.part %>"></td>
-          <td><input type="text" name="length" value="<%= formatLength(i.length_in) %>"></td>
+          <tr><td><input type="hidden" name="kind" value="<%= k %>"><%- partSelect(k, i.part) %></td>
+          <td><input type="text" name="length" value="<%= formatItemLength(i, metalFmt) %>"></td>
           <td><input type="number" name="qty" min="0" value="<%= i.qty %>"></td>
+          <td><input type="text" name="note" value="<%= i.note || '' %>" placeholder="<%= k === 'trim' ? 'e.g. 40 degrees, on 3/12 pitch' : 'optional' %>"></td>
           <td><button type="button" class="linkbtn rm" aria-label="Remove">✕</button></td></tr>
         <% }) %>
         </tbody></table></div>
     <% }) %>
-    <div class="hint">Lengths: 12' 6", 12'6", 150", 12.5', or a plain number in <%= settings.length_default_unit === 'ft' ? 'feet' : 'inches' %>. Leave length blank for items like screws or closures.</div>
+    <div class="hint">Lengths: 82", 10', 12' 6", 150" or 12.5'. A plain number means <%= settings.length_default_unit === 'ft' ? 'feet' : 'inches' %>. Leave length blank for items like screws. Manage the dropdown lists under <a href="/admin/options">Catalog</a>.</div>
   </div>
-  <div class="sticky-actions">
-    <button class="btn primary lg">Save materials</button>
-  </div>
+  <div class="sticky-actions"><button class="btn primary lg">Save materials</button></div>
 </form>
+
+<div class="card" id="drawings">
+  <div class="card-head" style="padding:0"><h2>Trim drawing</h2><span class="muted small">Optional. When a size has a drawing, it can be attached to its purchase orders.</span></div>
+  <% if (!drawings.length) { %><p class="muted">No drawing for this size.</p><% } %>
+  <div class="drawings">
+  <% drawings.forEach(d => { %>
+    <div class="drawing">
+      <% if (d.has_data && d.mime.startsWith('image/')) { %><a href="/drawings/<%= d.id %>" target="_blank"><img src="/drawings/<%= d.id %>" alt="Trim drawing <%= d.filename %>"></a>
+      <% } else if (d.has_data) { %><a class="doc" href="/drawings/<%= d.id %>" target="_blank">PDF</a>
+      <% } else { %><div class="doc missing">Not downloaded</div><% } %>
+      <div class="small"><strong><%= d.filename %></strong></div>
+      <% if (d.fetch_error) { %><div class="small" style="color:var(--bad)"><%= d.fetch_error %></div><% } %>
+      <div class="actions" style="margin-top:6px">
+        <% if (d.source_url && !d.has_data) { %><form method="post" action="/admin/drawings/<%= d.id %>/retry"><button class="btn sm">Download again</button></form><% } %>
+        <form method="post" action="/admin/drawings/<%= d.id %>/delete" onsubmit="return confirm('Remove this drawing? Past orders keep their copy.')"><button class="btn sm danger">Remove</button></form>
+      </div>
+    </div>
+  <% }) %>
+  </div>
+  <form method="post" action="/admin/sizes/<%= size.id %>/drawings" enctype="multipart/form-data" class="inline" style="margin-top:14px">
+    <input type="file" name="files" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple required style="max-width:360px">
+    <button class="btn primary">Upload drawing</button>
+    <span class="hint">PNG, JPG or PDF, up to 10 MB. PNG and JPG drawings also print on the PO.</span>
+  </form>
+</div>
+
 <form method="post" action="/admin/sizes/<%= size.id %>/delete" onsubmit="return confirm('Delete this size and its materials list?')"><button class="btn danger">Delete size</button></form>
-<template id="tpl"><tr><td class="muted">⋮</td><td><input type="hidden" name="kind"><input type="text" name="part"></td><td><input type="text" name="length"></td><td><input type="number" name="qty" min="0" value="1"></td><td><button type="button" class="linkbtn rm" aria-label="Remove">✕</button></td></tr></template>
+<template id="tpl-metal"><tr><td><input type="hidden" name="kind" value="metal"><%- partSelect('metal', catalog.profile[0] || '') %></td><td><input type="text" name="length"></td><td><input type="number" name="qty" min="0" value="1"></td><td><input type="text" name="note" placeholder="optional"></td><td><button type="button" class="linkbtn rm" aria-label="Remove">✕</button></td></tr></template>
+<template id="tpl-trim"><tr><td><input type="hidden" name="kind" value="trim"><%- partSelect('trim', '') %></td><td><input type="text" name="length"></td><td><input type="number" name="qty" min="0" value="1"></td><td><input type="text" name="note" placeholder="e.g. 40 degrees, on 3/12 pitch"></td><td><button type="button" class="linkbtn rm" aria-label="Remove">✕</button></td></tr></template>
 <script>
 document.addEventListener('click', (e) => { if (e.target.classList.contains('rm')) e.target.closest('tr').remove(); });
 document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
-  const tr = document.getElementById('tpl').content.firstElementChild.cloneNode(true);
-  tr.querySelector('[name=kind]').value = b.dataset.add;
+  const tr = document.getElementById('tpl-' + b.dataset.add).content.firstElementChild.cloneNode(true);
   document.getElementById('tb-' + b.dataset.add).appendChild(tr);
-  tr.querySelector('[name=part]').focus();
+  tr.querySelector('select').focus();
 }));
+// "+ New …" adds a name to every dropdown of that kind; it is saved to the catalog with the materials.
+let lastValue = new WeakMap();
+document.addEventListener('focusin', (e) => { if (e.target.matches('select.part')) lastValue.set(e.target, e.target.value); });
+document.addEventListener('change', (e) => {
+  const sel = e.target;
+  if (!sel.matches('select.part') || sel.value !== '__new__') return;
+  const kind = sel.closest('tr').querySelector('[name=kind]').value;
+  const name = (prompt(kind === 'metal' ? 'New metal profile name:' : 'New trim piece name:') || '').trim();
+  if (!name) { sel.value = lastValue.get(sel) || ''; return; }
+  document.querySelectorAll('#tb-' + kind + ' select.part, #tpl-' + kind).forEach((s) => {
+    const list = s.tagName === 'TEMPLATE' ? s.content.querySelector('select') : s;
+    if ([...list.options].some((o) => o.value === name)) return;
+    const o = document.createElement('option'); o.textContent = name;
+    list.insertBefore(o, list.querySelector('option[value="__new__"]'));
+  });
+  sel.value = name;
+});
 </script>
+<style>
+.drawings { display: flex; flex-wrap: wrap; gap: 14px; }
+.drawing { width: 220px; }
+.drawing img { width: 220px; height: 160px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 6px; display: block; margin-bottom: 6px; }
+.drawing .doc { width: 220px; height: 160px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fafbfc; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+</style>
 <%- include('../partials/footer') %>

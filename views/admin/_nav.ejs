@@ -1,5 +1,5 @@
 <div class="actions no-print" style="margin-bottom:18px">
-  <% [['/admin','Overview'],['/admin/styles','Styles & materials'],['/admin/import','Import / export'],['/admin/suppliers','Suppliers'],['/admin/options','Colors & finishes'],['/admin/users','Users'],['/admin/settings','Settings']].forEach(([h, l]) => { %>
+  <% [['/admin','Overview'],['/admin/styles','Styles & materials'],['/admin/import','Import / export'],['/admin/suppliers','Suppliers'],['/admin/options','Catalog'],['/admin/users','Users'],['/admin/settings','Settings']].forEach(([h, l]) => { %>
     <a class="btn sm <%= (h === '/admin' ? (path === '/admin' || path === '/admin/') : (path.startsWith(h) || (h === '/admin/styles' && path.startsWith('/admin/sizes')))) ? 'primary' : '' %>" href="<%= h %>"><%= l %></a>
   <% }) %>
 </div>

@@ -1,5 +1,6 @@
 const PDFDocument = require('pdfkit');
-const { formatLength, linearFeet, fmtNum } = require('./units');
+const { formatItemLength, linearFeet, fmtNum } = require('./units');
+const { canEmbedInPdf } = require('./drawings');
 
 const INK = '#1f2933';
 const MUTED = '#6b7785';
@@ -19,7 +20,7 @@ function fmtDate(d) {
  * order: { po_number, placed_at, created_at, supplier_snapshot, style_name, size_label, color,
  *          finish, job_name, ship_to, needed_by, notes, items:[{kind,part,length_in,qty}], ordered_by }
  */
-function buildPoPdf(order, settings, { draft = false } = {}) {
+function buildPoPdf(order, settings, { draft = false, drawings = [] } = {}) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'LETTER', margins: { top: 48, bottom: 56, left: 48, right: 48 }, bufferPages: true,
       info: { Title: `Purchase Order ${order.po_number || ''}`, Author: settings.company_name } });
@@ -87,12 +88,15 @@ function buildPoPdf(order, settings, { draft = false } = {}) {
     y += 56;
 
     // ---- Item tables
+    const hasNotes = (order.items || []).some((it) => it.note && Number(it.qty) > 0);
+    const noteW = hasNotes ? 120 : 0;
     const cols = [
       { key: 'n', label: '#', w: 28, align: 'left' },
-      { key: 'part', label: 'Part / Description', w: W - 28 - 90 - 60 - 80, align: 'left' },
-      { key: 'len', label: 'Length', w: 90, align: 'right' },
-      { key: 'qty', label: 'Qty', w: 60, align: 'right' },
-      { key: 'lf', label: 'Lin. Ft', w: 80, align: 'right' },
+      { key: 'part', label: 'Part / Description', w: W - 28 - noteW - 80 - 50 - 70, align: 'left' },
+      ...(hasNotes ? [{ key: 'note', label: 'Bend / pitch', w: noteW, align: 'left' }] : []),
+      { key: 'len', label: 'Length', w: 80, align: 'right' },
+      { key: 'qty', label: 'Qty', w: 50, align: 'right' },
+      { key: 'lf', label: 'Lin. Ft', w: 70, align: 'right' },
     ];
     const bottomLimit = () => doc.page.height - doc.page.margins.bottom - 20;
     const drawHead = () => {
@@ -119,11 +123,13 @@ function buildPoPdf(order, settings, { draft = false } = {}) {
       let pcs = 0, lf = 0;
       rows.forEach((it, i) => {
         doc.font('Helvetica').fontSize(10);
-        const h = Math.max(16, doc.heightOfString(it.part || '', { width: cols[1].w - 8 }) + 6);
+        const noteCol = cols.find((c) => c.key === 'note');
+        const h = Math.max(16, doc.heightOfString(it.part || '', { width: cols[1].w - 8 }) + 6,
+          noteCol ? doc.heightOfString(it.note || '', { width: noteCol.w - 8 }) + 6 : 0);
         ensure(h, true);
         if (i % 2 === 1) doc.rect(L, y - 2, W, h).fill('#f7f9fb');
         const itemLf = it.length_in > 0 ? linearFeet(it.length_in, it.qty) : 0;
-        const vals = { n: String(i + 1), part: it.part || '', len: formatLength(it.length_in) || '—', qty: String(it.qty), lf: itemLf ? fmtNum(itemLf) : '—' };
+        const vals = { n: String(i + 1), part: it.part || '', note: it.note || '', len: formatItemLength(it, settings.metal_length_format) || '—', qty: String(it.qty), lf: itemLf ? fmtNum(itemLf) : '—' };
         let x = L;
         for (const c of cols) {
           doc.font(c.key === 'qty' ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor(c.key === 'n' ? MUTED : INK)
@@ -136,9 +142,11 @@ function buildPoPdf(order, settings, { draft = false } = {}) {
       doc.moveTo(L, y).lineTo(R, y).lineWidth(0.5).strokeColor(LINE).stroke();
       y += 5;
       doc.font('Helvetica-Bold').fontSize(10).fillColor(INK);
-      doc.text(`${title} total`, L + 4, y, { width: cols[0].w + cols[1].w + cols[2].w - 8, align: 'right' });
-      doc.text(String(pcs), L + cols[0].w + cols[1].w + cols[2].w + 4, y, { width: cols[3].w - 8, align: 'right' });
-      doc.text(fmtNum(lf), R - cols[4].w + 4, y, { width: cols[4].w - 8, align: 'right' });
+      const qtyCol = cols[cols.length - 2], lfCol = cols[cols.length - 1];
+      const beforeQty = cols.slice(0, -2).reduce((a, c) => a + c.w, 0);
+      doc.text(`${title} total`, L + 4, y, { width: beforeQty - 8, align: 'right' });
+      doc.text(String(pcs), L + beforeQty + 4, y, { width: qtyCol.w - 8, align: 'right' });
+      doc.text(fmtNum(lf), R - lfCol.w + 4, y, { width: lfCol.w - 8, align: 'right' });
       y += 26;
       grand.pieces += pcs; grand.lf += lf;
     }
@@ -159,7 +167,28 @@ function buildPoPdf(order, settings, { draft = false } = {}) {
       y = doc.y + 14;
     };
     block('Notes', order.notes);
+    if (drawings.length) {
+      const names = drawings.map((d) => d.filename).join(', ');
+      block('Trim drawing', `Attached: ${names}${drawings.some((d) => canEmbedInPdf(d.mime)) ? ' (printed on the following page)' : ''}`);
+    }
     block('Terms', settings.po_terms);
+
+    // ---- Trim drawing pages
+    for (const d of drawings) {
+      if (!canEmbedInPdf(d.mime) || !d.data) continue;
+      doc.addPage();
+      const top = doc.page.margins.top;
+      doc.font('Helvetica-Bold').fontSize(14).fillColor(ACCENT).text('Trim drawing', L, top);
+      doc.font('Helvetica').fontSize(10).fillColor(MUTED)
+        .text(`${order.po_number || 'Preview'}  ·  ${order.style_name || ''} ${order.size_label || ''}  ·  ${order.color || ''}`, L, top + 20, { width: W });
+      const imgTop = top + 44;
+      const maxH = doc.page.height - doc.page.margins.bottom - 24 - imgTop;
+      try {
+        doc.image(d.data, L, imgTop, { fit: [W, maxH], align: 'center', valign: 'top' });
+      } catch (e) {
+        doc.font('Helvetica').fontSize(11).fillColor(INK).text(`The drawing "${d.filename}" is attached to the email as a separate file.`, L, imgTop, { width: W });
+      }
+    }
 
     // ---- Footer / watermark on every page
     const range = doc.bufferedPageRange();

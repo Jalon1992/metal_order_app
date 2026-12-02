@@ -34,6 +34,15 @@
       <% if (ccList) { %><div class="muted small">CC: <%= ccList %></div><% } %>
       <% if (settings.bcc_company === 'true' && settings.company_email) { %><div class="muted small">BCC: <%= settings.company_email %></div><% } %>
     </div>
+    <% if (sizeFiles.length) { %>
+    <div class="card">
+      <h3>Trim drawing</h3>
+      <% if (files.length) { %>
+        <% files.forEach(f => { %><div><a href="/drawings/<%= f.id %>" target="_blank"><%= f.filename %></a></div><% }) %>
+        <div class="muted small">Printed on the PO and attached to the email.</div>
+      <% } else { %><div class="muted">Not attached. <a href="/orders/new?draft=<%= order.id %>">Edit order</a> to include it.</div><% } %>
+    </div>
+    <% } %>
     <div class="card">
       <h3>Totals</h3>
       <dl class="kv">

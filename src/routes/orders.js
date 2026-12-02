@@ -3,7 +3,9 @@ const db = require('../db');
 const { requireLogin, requireAdmin, flash } = require('../auth');
 const { buildPoPdf } = require('../pdf');
 const { parseLength } = require('../units');
-const { placeOrder, trySend, supplierSnapshot, orderForPdf, STATUS_LABELS } = require('../orders');
+const { placeOrder, trySend, supplierSnapshot, orderForPdf, sizeDrawings, STATUS_LABELS } = require('../orders');
+const { getCatalog } = require('../catalog');
+const drawings = require('../drawings');
 const router = express.Router();
 
 router.use(requireLogin);
@@ -31,7 +33,8 @@ async function formData() {
   const colors = await db.all("SELECT name FROM options WHERE type='color' AND active ORDER BY sort, name");
   const finishes = await db.all("SELECT name FROM options WHERE type='finish' AND active ORDER BY sort, name");
   const settings = await db.getSettings();
-  return { styles, sizes, suppliers, colors: colors.map((c) => c.name), finishes: finishes.map((f) => f.name), settings };
+  const catalog = await getCatalog();
+  return { styles, sizes, suppliers, colors: colors.map((c) => c.name), finishes: finishes.map((f) => f.name), settings, catalog };
 }
 
 router.get('/orders/new', async (req, res, next) => {
@@ -45,8 +48,9 @@ router.get('/orders/new', async (req, res, next) => {
 
 router.get('/api/sizes/:id/items', async (req, res, next) => {
   try {
-    const items = await db.all('SELECT kind, part, length_in::float AS length_in, qty FROM style_items WHERE size_id=$1 ORDER BY kind, sort, id', [req.params.id]);
-    res.json({ items });
+    const items = await db.all('SELECT kind, part, length_in::float AS length_in, qty, note FROM style_items WHERE size_id=$1 ORDER BY kind, sort, id', [req.params.id]);
+    const files = await db.all('SELECT id, filename, mime FROM size_drawings WHERE size_id=$1 AND data IS NOT NULL ORDER BY id', [req.params.id]);
+    res.json({ items, drawings: files });
   } catch (e) { next(e); }
 });
 
@@ -60,6 +64,7 @@ function cleanItems(raw, unit) {
       part: String(it.part || '').trim().slice(0, 200),
       length_in: isFinite(len) && len > 0 ? Math.round(len * 10000) / 10000 : 0,
       qty: Math.max(0, parseInt(it.qty, 10) || 0),
+      note: String(it.note || '').trim().slice(0, 120),
     };
   }).filter((it) => it.part);
 }
@@ -75,14 +80,14 @@ router.post('/orders/preview', async (req, res, next) => {
     const items = cleanItems(b.items_json, settings.length_default_unit);
     const vals = [style.id, size.id, style.name, size.label, sup ? sup.id : null, supplierSnapshot(sup), b.color || null,
       null, b.finish || null, (b.job_name || '').trim() || null, (b.ship_to || '').trim() || null,
-      b.needed_by || null, (b.notes || '').trim() || null, JSON.stringify(items)];
+      b.needed_by || null, (b.notes || '').trim() || null, JSON.stringify(items), b.attach_drawings === 'on'];
     let id = b.id;
     if (id && await db.one("SELECT id FROM orders WHERE id=$1 AND status='draft'", [id])) {
       await db.q(`UPDATE orders SET style_id=$1,size_id=$2,style_name=$3,size_label=$4,supplier_id=$5,supplier_snapshot=$6,color=$7,
-        trim_color=$8,finish=$9,job_name=$10,ship_to=$11,needed_by=$12,notes=$13,items=$14,updated_at=now() WHERE id=$15`, [...vals, id]);
+        trim_color=$8,finish=$9,job_name=$10,ship_to=$11,needed_by=$12,notes=$13,items=$14,attach_drawings=$15,updated_at=now() WHERE id=$16`, [...vals, id]);
     } else {
       const r = await db.one(`INSERT INTO orders(style_id,size_id,style_name,size_label,supplier_id,supplier_snapshot,color,trim_color,finish,
-        job_name,ship_to,needed_by,notes,items,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [...vals, req.user.id]);
+        job_name,ship_to,needed_by,notes,items,attach_drawings,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`, [...vals, req.user.id]);
       id = r.id;
     }
     res.redirect(`/orders/${id}/preview`);
@@ -107,7 +112,8 @@ router.get('/orders/:id/preview', async (req, res, next) => {
     if (!order.finish) problems.push('No finish selected.');
     if (!order.items.some((i) => i.qty > 0)) problems.push('No items have a quantity.');
     const peek = `${settings.po_prefix}${settings.po_next}`;
-    res.render('order_preview', { title: 'Preview purchase order', order, problems, peek, settings });
+    const sizeFiles = await db.all('SELECT id, filename, mime FROM size_drawings WHERE size_id=$1 AND data IS NOT NULL ORDER BY id', [order.size_id || 0]);
+    res.render('order_preview', { title: 'Preview purchase order', order, problems, peek, settings, files: order.attach_drawings ? sizeFiles : [], sizeFiles });
   } catch (e) { next(e); }
 });
 
@@ -116,7 +122,10 @@ router.get('/orders/:id/pdf', async (req, res, next) => {
     const order = await db.one('SELECT * FROM orders WHERE id=$1', [req.params.id]);
     if (!order) return next();
     let pdf = order.pdf;
-    if (!pdf) pdf = await buildPoPdf(await orderForPdf(order), await db.getSettings(), { draft: true });
+    if (!pdf) {
+      const files = order.attach_drawings ? await sizeDrawings(order.size_id) : [];
+      pdf = await buildPoPdf(await orderForPdf(order), await db.getSettings(), { draft: true, drawings: files });
+    }
     const name = `${order.po_number || 'PO-preview-' + order.id}.pdf`;
     res.set('Content-Type', 'application/pdf');
     res.set('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`);
@@ -152,9 +161,9 @@ router.post('/orders/:id/duplicate', async (req, res, next) => {
     const o = await db.one('SELECT * FROM orders WHERE id=$1', [req.params.id]);
     if (!o) return next();
     const r = await db.one(`INSERT INTO orders(style_id,size_id,style_name,size_label,supplier_id,supplier_snapshot,color,trim_color,finish,
-      job_name,ship_to,notes,items,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+      job_name,ship_to,notes,items,attach_drawings,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
     [o.style_id, o.size_id, o.style_name, o.size_label, o.supplier_id, o.supplier_snapshot, o.color, null, o.finish,
-      o.job_name, o.ship_to, o.notes, JSON.stringify(o.items), req.user.id]);
+      o.job_name, o.ship_to, o.notes, JSON.stringify(o.items), o.attach_drawings, req.user.id]);
     flash(req, 'ok', `Copied ${o.po_number || 'order'} into a new draft.`);
     res.redirect(`/orders/new?draft=${r.id}`);
   } catch (e) { next(e); }
@@ -187,7 +196,24 @@ router.get('/orders/:id', async (req, res, next) => {
     const order = await getOrder(req.params.id);
     if (!order) return next();
     if (order.status === 'draft') return res.redirect(`/orders/${order.id}/preview`);
-    res.render('order_view', { title: order.po_number, order, STATUS_LABELS });
+    const files = await db.all('SELECT id, filename, mime FROM order_files WHERE order_id=$1 ORDER BY id', [order.id]);
+    res.render('order_view', { title: order.po_number, order, files, STATUS_LABELS });
+  } catch (e) { next(e); }
+});
+
+router.get('/drawings/:id', async (req, res, next) => {
+  try {
+    const d = await db.one('SELECT filename, mime, data FROM size_drawings WHERE id=$1 AND data IS NOT NULL', [req.params.id]);
+    if (!d) return next();
+    drawings.sendFile(res, d, req.query.download);
+  } catch (e) { next(e); }
+});
+
+router.get('/orders/:id/files/:fid', async (req, res, next) => {
+  try {
+    const f = await db.one('SELECT filename, mime, data FROM order_files WHERE id=$1 AND order_id=$2', [req.params.fid, req.params.id]);
+    if (!f) return next();
+    drawings.sendFile(res, f, req.query.download);
   } catch (e) { next(e); }
 });
 

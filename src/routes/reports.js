@@ -17,7 +17,7 @@ function filters(qs) {
 }
 
 const LINES = (where) => `WITH o AS (SELECT o.* FROM orders o ${where}),
-  l AS (SELECT o.id, i->>'kind' AS kind, i->>'part' AS part, (i->>'length_in')::numeric AS len, (i->>'qty')::int AS qty
+  l AS (SELECT o.id, i->>'kind' AS kind, i->>'part' AS part, (i->>'length_in')::numeric AS len, (i->>'qty')::int AS qty, i->>'note' AS note
         FROM o, jsonb_array_elements(o.items) i WHERE (i->>'qty')::int > 0)`;
 
 router.get('/', async (req, res, next) => {
@@ -81,12 +81,12 @@ router.get('/lines.csv', async (req, res, next) => {
   try {
     const { where, p } = filters(req.query);
     const rows = await db.all(`${LINES(where)} SELECT o.po_number, o.placed_at, o.supplier_snapshot->>'name' AS supplier, o.style_name, o.size_label,
-        o.color, o.finish, l.kind, l.part, l.len, l.qty, ROUND(l.qty*l.len/12,2) AS lf
+        o.color, o.finish, l.kind, l.part, l.note, l.len, l.qty, ROUND(l.qty*l.len/12,2) AS lf
         FROM l JOIN o ON o.id=l.id ORDER BY o.placed_at DESC, l.kind`, p);
     res.set('Content-Type', 'text/csv');
     res.set('Content-Disposition', 'attachment; filename="order-lines.csv"');
-    res.send(toCsv(['PO', 'Placed', 'Supplier', 'Style', 'Size', 'Color', 'Finish', 'Type', 'Part', 'Length (in)', 'Length', 'Qty', 'Linear ft'],
-      rows.map((r) => [r.po_number, r.placed_at, r.supplier, r.style_name, r.size_label, r.color, r.finish, r.kind, r.part, Number(r.len), formatLength(r.len), r.qty, r.lf])));
+    res.send(toCsv(['PO', 'Placed', 'Supplier', 'Style', 'Size', 'Color', 'Finish', 'Type', 'Part', 'Bend / pitch', 'Length (in)', 'Length', 'Qty', 'Linear ft'],
+      rows.map((r) => [r.po_number, r.placed_at, r.supplier, r.style_name, r.size_label, r.color, r.finish, r.kind, r.part, r.note || '', Number(r.len), formatLength(r.len), r.qty, r.lf])));
   } catch (e) { next(e); }
 });
 

@@ -19,6 +19,7 @@
       <div class="field"><label>PO prefix</label><input type="text" name="po_prefix" value="<%= s.po_prefix %>"></div>
       <div class="field"><label>Next PO number</label><input type="text" name="po_next" value="<%= s.po_next %>" inputmode="numeric"><div class="hint">Next PO will be <strong><%= s.po_prefix %><%= s.po_next %></strong></div></div>
     </div>
+    <div class="field"><label>Show metal panel lengths as</label><select name="metal_length_format"><option value="in">Inches (82")</option><option value="ftin" <%= s.metal_length_format === 'ftin' ? 'selected' : '' %>>Feet and inches (6' 10")</option></select><div class="hint">Trim lengths always show in feet (10', 12' 6").</div></div>
     <div class="field"><label>Plain-number lengths mean</label><select name="length_default_unit"><option value="in">Inches (126 = 10' 6")</option><option value="ft" <%= s.length_default_unit === 'ft' ? 'selected' : '' %>>Feet (10.5 = 10' 6")</option></select></div>
   </div>
 

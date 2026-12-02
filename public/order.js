@@ -23,8 +23,11 @@
   function addRow(kind, it) {
     const tr = tpl.content.firstElementChild.cloneNode(true);
     tr.querySelector('.part').value = it ? it.part : '';
-    tr.querySelector('.len').value = it && it.length_in ? Units.formatLength(it.length_in) : (it && it.length) || '';
+    tr.querySelector('.part').setAttribute('list', 'dl-' + kind);
+    tr.querySelector('.len').value = it && it.length_in ? Units.formatItemLength({ kind, length_in: it.length_in }, D.metalFmt) : (it && it.length) || '';
     tr.querySelector('.qty').value = it ? it.qty : 1;
+    tr.querySelector('.note').value = (it && it.note) || '';
+    tr.querySelector('.note').placeholder = kind === 'trim' ? 'e.g. 40 degrees' : '';
     tr.querySelector('.rm').onclick = () => { tr.remove(); dirty = true; recalc(); };
     tr.addEventListener('input', () => { dirty = true; recalc(); });
     $('tbody-' + kind).appendChild(tr);
@@ -47,7 +50,7 @@
         const len = raw ? Units.parseLength(raw, D.unit) : 0;
         const qty = parseInt(tr.querySelector('.qty').value, 10) || 0;
         lenInput.style.borderColor = raw && !isFinite(len) ? 'var(--bad)' : '';
-        lenInput.title = raw && isFinite(len) ? Units.formatLength(len) : '';
+        lenInput.title = raw && isFinite(len) ? Units.formatItemLength({ kind: k, length_in: len }, D.metalFmt) : '';
         const l = isFinite(len) && len > 0 ? Units.linearFeet(len, qty) : 0;
         tr.querySelector('.lf').textContent = l ? Units.fmtNum(l) : '—';
         tr.style.opacity = qty ? 1 : 0.5;
@@ -58,12 +61,30 @@
     });
   }
 
-  async function loadSize(sizeId) {
-    if (!sizeId) return;
-    if (dirty && !confirm('Replace the materials list with the list for this size? Your edits will be lost.')) return;
+  function showDrawings(list) {
+    const box = $('drawingBox'), thumbs = $('drawingThumbs');
+    thumbs.innerHTML = '';
+    (list || []).forEach((d) => {
+      const a = document.createElement('a'); a.href = '/drawings/' + d.id; a.target = '_blank'; a.title = d.filename;
+      if (d.mime.startsWith('image/')) { const img = document.createElement('img'); img.src = '/drawings/' + d.id; img.alt = 'Trim drawing ' + d.filename; a.appendChild(img); }
+      else { const s = document.createElement('span'); s.className = 'doc'; s.textContent = 'PDF'; a.appendChild(s); }
+      thumbs.appendChild(a);
+    });
+    box.hidden = !(list && list.length);
+  }
+
+  async function fetchSize(sizeId) {
     const r = await fetch('/api/sizes/' + sizeId + '/items', { credentials: 'same-origin' });
-    const { items } = await r.json();
+    return r.json();
+  }
+
+  async function loadSize(sizeId) {
+    if (!sizeId) { showDrawings([]); return; }
+    if (dirty && !confirm('Replace the materials list with the list for this size? Your edits will be lost.')) return;
+    const { items, drawings } = await fetchSize(sizeId);
     setItems(items);
+    showDrawings(drawings);
+    $('attach_drawings').checked = true;
     const z = D.sizes.find((s) => String(s.id) === String(sizeId));
     $('srcNote').textContent = items.length ? 'Loaded ' + items.length + ' lines from the ' + styleSel.selectedOptions[0].text + ' ' + z.label + ' list. You can adjust before previewing.' : 'This size has no items yet – add lines manually.';
   }
@@ -84,7 +105,7 @@
     ['metal', 'trim'].forEach((k) => $('tbody-' + k).querySelectorAll('tr').forEach((tr) => {
       const raw = tr.querySelector('.len').value.trim();
       if (raw && !isFinite(Units.parseLength(raw, D.unit))) bad = true;
-      items.push({ kind: k, part: tr.querySelector('.part').value, length: raw, qty: tr.querySelector('.qty').value });
+      items.push({ kind: k, part: tr.querySelector('.part').value, length: raw, qty: tr.querySelector('.qty').value, note: tr.querySelector('.note').value });
     }));
     if (bad) { e.preventDefault(); alert('One or more lengths could not be read (highlighted in red).'); return; }
     if (!items.some((i) => parseInt(i.qty, 10) > 0)) { e.preventDefault(); alert('Add at least one line with a quantity.'); return; }
@@ -108,6 +129,7 @@
     });
     setItems(d.items || []);
     $('srcNote').textContent = 'Editing saved draft.';
+    if (d.size_id) fetchSize(d.size_id).then((r) => { showDrawings(r.drawings); $('attach_drawings').checked = d.attach_drawings !== false; });
   } else if (D.styles.length === 1) {
     styleSel.value = D.styles[0].id; styleSel.dispatchEvent(new Event('change'));
   }

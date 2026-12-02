@@ -40,12 +40,20 @@
       <% [['metal','Metal panels'],['trim','Trim & accessories']].forEach(([k, label]) => { %>
       <div class="section-label"><h3 style="margin:0"><%= label %></h3><button type="button" class="btn sm" data-add="<%= k %>">+ Add line</button></div>
       <div class="table-wrap"><table class="t edit">
-        <thead><tr><th style="width:50%">Part / description</th><th style="width:150px">Length</th><th style="width:100px">Qty</th><th class="num" style="width:100px">Lin. ft</th><th style="width:40px"></th></tr></thead>
+        <thead><tr><th style="width:34%"><%= k === 'metal' ? 'Profile' : 'Trim piece' %></th><th style="width:120px">Length</th><th style="width:90px">Qty</th><th>Bend / pitch / note</th><th class="num" style="width:90px">Lin. ft</th><th style="width:40px"></th></tr></thead>
         <tbody id="tbody-<%= k %>"></tbody>
-        <tfoot><tr><td colspan="2" class="num">Total</td><td class="num" id="pcs-<%= k %>">0</td><td class="num" id="lf-<%= k %>">0.0</td><td></td></tr></tfoot>
+        <tfoot><tr><td colspan="2" class="num">Total</td><td class="num" id="pcs-<%= k %>">0</td><td></td><td class="num" id="lf-<%= k %>">0.0</td><td></td></tr></tfoot>
       </table></div>
       <% }) %>
-      <div class="hint">Lengths accept 12' 6", 12'6", 150", 12.5' or a plain number (<%= settings.length_default_unit === 'ft' ? 'feet' : 'inches' %>). Set qty to 0 to leave a line off the PO.</div>
+      <div class="hint">Lengths accept 82", 10', 12' 6", 150" or 12.5'. A plain number means <%= settings.length_default_unit === 'ft' ? 'feet' : 'inches' %>. Set qty to 0 to leave a line off the PO.</div>
+      <div id="drawingBox" class="drawing-box" hidden>
+        <div class="drawing-thumbs" id="drawingThumbs"></div>
+        <div>
+          <h3 style="margin-bottom:4px">Trim drawing</h3>
+          <label class="check"><input type="checkbox" name="attach_drawings" id="attach_drawings" checked> Attach the trim drawing to this purchase order</label>
+          <div class="hint">It's printed on the PO and sent with the email.</div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -69,15 +77,25 @@
   </div>
 </form>
 
+<datalist id="dl-metal"><% catalog.profile.forEach(p => { %><option value="<%= p %>"><% }) %></datalist>
+<datalist id="dl-trim"><% catalog.trim.forEach(p => { %><option value="<%= p %>"><% }) %></datalist>
 <template id="rowTpl"><tr>
   <td><input type="text" class="part" required></td>
-  <td><input type="text" class="len" placeholder="e.g. 10' 6&quot;"></td>
+  <td><input type="text" class="len" placeholder="e.g. 10'"></td>
   <td><input type="number" class="qty" min="0" step="1"></td>
+  <td><input type="text" class="note"></td>
   <td class="num lf">—</td>
   <td><button type="button" class="linkbtn rm" title="Remove line" aria-label="Remove line">✕</button></td>
 </tr></template>
 
-<script type="application/json" id="data"><%- j({ styles, sizes, suppliers, unit: settings.length_default_unit, draft: draft ? { style_id: draft.style_id, size_id: draft.size_id, supplier_id: draft.supplier_id, color: draft.color, finish: draft.finish, job_name: draft.job_name, ship_to: draft.ship_to, notes: draft.notes, needed_by: draft.needed_by ? new Date(draft.needed_by).toISOString().slice(0,10) : '', items: draft.items } : null }) %></script>
+<style>
+.drawing-box { display: flex; gap: 18px; align-items: center; margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: #fafbfc; flex-wrap: wrap; }
+.drawing-thumbs { display: flex; gap: 10px; flex-wrap: wrap; }
+.drawing-thumbs a { display: block; }
+.drawing-thumbs img { width: 180px; height: 120px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.drawing-thumbs .doc { width: 120px; height: 120px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-weight: 700; color: var(--muted); }
+</style>
+<script type="application/json" id="data"><%- j({ styles, sizes, suppliers, unit: settings.length_default_unit, metalFmt: settings.metal_length_format, draft: draft ? { style_id: draft.style_id, size_id: draft.size_id, supplier_id: draft.supplier_id, color: draft.color, finish: draft.finish, job_name: draft.job_name, ship_to: draft.ship_to, notes: draft.notes, needed_by: draft.needed_by ? new Date(draft.needed_by).toISOString().slice(0,10) : '', items: draft.items, attach_drawings: draft.attach_drawings } : null }) %></script>
 <script src="/public/units.js"></script>
 <script src="/public/order.js"></script>
 <%- include('partials/footer') %>
