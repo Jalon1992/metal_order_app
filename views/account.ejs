@@ -2,6 +2,14 @@
 <div class="page-head"><div><h1>My account</h1><div class="muted"><%= user.email %> · <%= user.role %></div></div></div>
 <form method="post" action="/account" class="card" style="max-width:520px">
   <div class="field"><label>Name</label><input type="text" name="name" value="<%= user.name %>"></div>
+  <% if (addresses.length) { %>
+  <div class="field"><label for="default_ship_to_id">My default ship-to</label>
+    <select id="default_ship_to_id" name="default_ship_to_id">
+      <option value="">Company default<%= addresses.find(a => a.is_default) ? ' (' + addresses.find(a => a.is_default).name + ')' : '' %></option>
+      <% addresses.forEach(a => { %><option value="<%= a.id %>" <%= user.default_ship_to_id === a.id ? 'selected' : '' %>><%= a.name %></option><% }) %>
+    </select>
+    <div class="hint">New orders start with this address. You can still change it on each order.</div></div>
+  <% } %>
   <h3 style="margin-top:20px">Change password</h3>
   <div class="field"><label>Current password</label><input type="password" name="current" autocomplete="current-password"></div>
   <div class="field"><label>New password</label><input type="password" name="password" autocomplete="new-password"></div>

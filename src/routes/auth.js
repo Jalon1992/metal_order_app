@@ -31,12 +31,22 @@ router.post('/login', async (req, res, next) => {
 });
 router.post('/logout', (req, res) => { req.session = null; res.redirect('/login'); });
 
-router.get('/account', requireLogin, (req, res) => res.render('account', { title: 'My account' }));
+router.get('/account', requireLogin, async (req, res, next) => {
+  try {
+    const addresses = await db.all('SELECT id, name, is_default FROM ship_addresses WHERE active ORDER BY is_default DESC, sort, lower(name)');
+    res.render('account', { title: 'My account', addresses });
+  } catch (e) { next(e); }
+});
 router.post('/account', requireLogin, async (req, res, next) => {
   try {
     const u = await db.one('SELECT * FROM users WHERE id=$1', [req.user.id]);
     const { current, password, confirm, name } = req.body;
     if (name && name.trim()) await db.q('UPDATE users SET name=$1 WHERE id=$2', [name.trim(), u.id]);
+    if ('default_ship_to_id' in req.body) {
+      const id = parseInt(req.body.default_ship_to_id, 10);
+      const ok = id ? await db.one('SELECT id FROM ship_addresses WHERE id=$1 AND active', [id]) : null;
+      await db.q('UPDATE users SET default_ship_to_id=$1 WHERE id=$2', [ok ? id : null, u.id]);
+    }
     if (password) {
       if (!bcrypt.compareSync(current || '', u.password_hash)) { flash(req, 'error', 'Current password is incorrect.'); return res.redirect('/account'); }
       if (password.length < 8 || password !== confirm) { flash(req, 'error', 'New passwords must match and be at least 8 characters.'); return res.redirect('/account'); }

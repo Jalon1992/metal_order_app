@@ -2,7 +2,8 @@
   // Ship-to picker used by the standard and custom order forms.
   // Shows saved addresses plus "One-time address…". Needs: addresses, draft (optional), settings.
   const d = typeof draft !== 'undefined' && draft ? draft : null;
-  const def = addresses.find(a => a.is_default) || addresses[0];
+  const mine = addresses.find(a => user && a.id === user.default_ship_to_id);
+  const def = mine || addresses.find(a => a.is_default) || addresses[0];
   let choice = def ? String(def.id) : 'custom';
   if (d) choice = d.ship_to_id ? String(d.ship_to_id) : (d.ship_to ? 'custom' : choice);
   if (choice !== 'custom' && !addresses.some(a => String(a.id) === choice)) choice = d && d.ship_to ? 'custom' : (def ? String(def.id) : 'custom');
@@ -11,7 +12,7 @@
 <div class="field ship-field">
   <label for="ship_choice">Ship to</label>
   <select name="ship_choice" id="ship_choice">
-    <% addresses.forEach(a => { %><option value="<%= a.id %>" <%= choice === String(a.id) ? 'selected' : '' %>><%= a.name %><%= a.is_default ? ' (default)' : '' %></option><% }) %>
+    <% addresses.forEach(a => { %><option value="<%= a.id %>" <%= choice === String(a.id) ? 'selected' : '' %>><%= a.name %><%= mine ? (a === mine ? ' (your default)' : '') : (a.is_default ? ' (default)' : '') %></option><% }) %>
     <option value="custom" <%= choice === 'custom' ? 'selected' : '' %>>One-time address…</option>
   </select>
   <div class="ship-preview" id="ship_preview"></div>

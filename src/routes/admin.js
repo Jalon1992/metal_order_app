@@ -461,7 +461,8 @@ router.post('/suppliers/:id/delete', async (req, res, next) => {
 /* ---------------- Ship-to addresses ---------------- */
 router.get('/addresses', async (req, res, next) => {
   try {
-    const addresses = await db.all(`SELECT a.*, (SELECT COUNT(*)::int FROM orders o WHERE o.ship_to_id=a.id AND o.status <> 'draft') AS n_orders
+    const addresses = await db.all(`SELECT a.*, (SELECT COUNT(*)::int FROM orders o WHERE o.ship_to_id=a.id AND o.status <> 'draft') AS n_orders,
+        (SELECT string_agg(u.name, ', ' ORDER BY u.name) FROM users u WHERE u.default_ship_to_id=a.id AND u.active) AS user_names
       FROM ship_addresses a ORDER BY a.active DESC, a.is_default DESC, a.sort, lower(a.name)`);
     res.render('admin/addresses', { title: 'Ship-to addresses', addresses });
   } catch (e) { next(e); }
@@ -515,17 +516,22 @@ router.post('/addresses/:id/delete', async (req, res, next) => {
 router.get('/users', async (req, res, next) => {
   try {
     const users = await db.all(`SELECT u.id, u.name, u.email, u.role, u.active, u.created_at, u.last_login_at,
+        (SELECT a.name FROM ship_addresses a WHERE a.id=u.default_ship_to_id) AS ship_name,
         (SELECT COUNT(*)::int FROM orders o WHERE o.created_by=u.id AND o.status <> 'draft') AS orders
       FROM users u ORDER BY u.active DESC, u.role, lower(u.name)`);
     res.render('admin/users', { title: 'Users', users });
   } catch (e) { next(e); }
 });
-router.get('/users/new', (req, res) => res.render('admin/user', { title: 'Add user', u: { role: 'user', active: true }, isNew: true }));
+const activeAddresses = () => db.all('SELECT id, name, is_default FROM ship_addresses WHERE active ORDER BY is_default DESC, sort, lower(name)');
+const shipId = async (v) => { const id = parseInt(v, 10); return id && (await db.one('SELECT id FROM ship_addresses WHERE id=$1', [id])) ? id : null; };
+router.get('/users/new', async (req, res, next) => {
+  try { res.render('admin/user', { title: 'Add user', u: { role: 'user', active: true }, isNew: true, addresses: await activeAddresses() }); } catch (e) { next(e); }
+});
 router.get('/users/:id', async (req, res, next) => {
   try {
-    const u = await db.one('SELECT id, name, email, role, active, created_at, last_login_at FROM users WHERE id=$1', [req.params.id]);
+    const u = await db.one('SELECT id, name, email, role, active, created_at, last_login_at, default_ship_to_id FROM users WHERE id=$1', [req.params.id]);
     if (!u) return next();
-    res.render('admin/user', { title: u.name, u, isNew: false });
+    res.render('admin/user', { title: u.name, u, isNew: false, addresses: await activeAddresses() });
   } catch (e) { next(e); }
 });
 const cleanEmail = (e) => String(e || '').toLowerCase().trim();
@@ -533,12 +539,12 @@ const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 router.post('/users', async (req, res, next) => {
   const { name, password, role } = req.body;
   const email = cleanEmail(req.body.email);
-  const back = (msg) => { res.locals.flash = { type: 'error', msg }; res.render('admin/user', { title: 'Add user', u: { name, email, role, active: true }, isNew: true }); };
+  const back = (msg) => { res.locals.flash = { type: 'error', msg }; activeAddresses().then((addresses) => res.render('admin/user', { title: 'Add user', u: { name, email, role, active: true, default_ship_to_id: parseInt(req.body.default_ship_to_id, 10) || null }, isNew: true, addresses })).catch(next); };
   try {
     if (!String(name || '').trim()) return back('Enter the person\'s name.');
     if (!validEmail(email)) return back('Enter a valid email address.');
     if (!password || password.length < 8) return back('The password must be at least 8 characters.');
-    await db.q('INSERT INTO users(name,email,password_hash,role) VALUES ($1,$2,$3,$4)', [name.trim(), email, bcrypt.hashSync(password, 10), role === 'admin' ? 'admin' : 'user']);
+    await db.q('INSERT INTO users(name,email,password_hash,role,default_ship_to_id) VALUES ($1,$2,$3,$4,$5)', [name.trim(), email, bcrypt.hashSync(password, 10), role === 'admin' ? 'admin' : 'user', await shipId(req.body.default_ship_to_id)]);
     flash(req, 'ok', `Added ${name.trim()}. They can sign in with ${email} and the password you set.`);
     res.redirect('/admin/users');
   } catch (e) {
@@ -564,7 +570,7 @@ router.post('/users/:id', async (req, res, next) => {
       const others = await db.one("SELECT COUNT(*)::int AS n FROM users WHERE role='admin' AND active AND id<>$1", [id]);
       if (!others.n) return fail('There must be at least one active admin.');
     }
-    await db.q('UPDATE users SET name=$1, email=$2, role=$3, active=$4 WHERE id=$5', [name, email, role, active, id]);
+    await db.q('UPDATE users SET name=$1, email=$2, role=$3, active=$4, default_ship_to_id=$5 WHERE id=$6', [name, email, role, active, await shipId(req.body.default_ship_to_id), id]);
     if (password) await db.q('UPDATE users SET password_hash=$1 WHERE id=$2', [bcrypt.hashSync(password, 10), id]);
     flash(req, 'ok', `Saved ${name}.${password ? ' Their password was changed.' : ''}`);
     res.redirect('/admin/users');

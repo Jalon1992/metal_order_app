@@ -38,7 +38,7 @@ app.use(async (req, res, next) => {
   try {
     res.locals.user = null;
     if (req.session && req.session.uid) {
-      const u = await db.one('SELECT id, name, email, role FROM users WHERE id=$1 AND active', [req.session.uid]);
+      const u = await db.one('SELECT id, name, email, role, default_ship_to_id FROM users WHERE id=$1 AND active', [req.session.uid]);
       if (u) { req.user = u; res.locals.user = u; } else req.session = null;
     }
     res.locals.path = req.path;

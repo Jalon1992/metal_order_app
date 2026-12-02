@@ -17,6 +17,7 @@
       <span class="who-col"><span class="nm"><strong><%= u.name %></strong><% if (u.id === user.id) { %> <span class="muted small">(you)</span><% } %></span><span class="muted small"><%= u.email %></span></span>
       <span class="meta-col"><span class="badge <%= u.role === 'admin' ? 'sent' : '' %>"><%= u.role === 'admin' ? 'Admin' : 'User' %></span><% if (!u.active) { %> <span class="badge cancelled">Turned off</span><% } %></span>
       <span class="meta-col small muted"><span class="lbl">Last sign-in</span><%= ago(u.last_login_at) %></span>
+      <span class="meta-col small muted"><span class="lbl">Default ship-to</span><%= u.ship_name || 'Company default' %></span>
       <span class="meta-col small muted"><span class="lbl">Orders placed</span><%= u.orders %></span>
       <span class="edit">Edit →</span>
     </a>
@@ -25,7 +26,7 @@
 </div>
 <style>
 .user-list { display: flex; flex-direction: column; }
-.user-row { display: grid; grid-template-columns: 44px minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); color: inherit; }
+.user-row { display: grid; grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) auto; gap: 14px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); color: inherit; }
 .user-row:last-child { border-bottom: none; }
 .user-row:hover { background: #f8fafc; text-decoration: none; }
 .user-row.off { opacity: .6; }
@@ -38,7 +39,7 @@
 .user-row .edit { color: var(--accent); font-weight: 600; font-size: 13px; white-space: nowrap; }
 @media (max-width: 760px) {
   .user-row { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 6px; }
-  .user-row .meta-col:nth-of-type(4), .user-row .meta-col:nth-of-type(5) { display: none; }
+  .user-row .meta-col:nth-of-type(n+4) { display: none; }
   .user-row .meta-col { grid-column: 2; }
   .user-row .edit { grid-row: 1; grid-column: 3; }
 }

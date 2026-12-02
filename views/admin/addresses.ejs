@@ -16,7 +16,7 @@
 Attn: <%= a.contact %><% } %><% if (a.phone) { %>
 <%= a.phone %><% } %></div>
     <% if (a.notes) { %><div class="muted small" style="margin-top:6px"><%= a.notes %></div><% } %>
-    <div class="muted small" style="margin-top:8px">Used on <%= a.n_orders %> order<%= a.n_orders === 1 ? '' : 's' %></div>
+    <div class="muted small" style="margin-top:8px">Used on <%= a.n_orders %> order<%= a.n_orders === 1 ? '' : 's' %><% if (a.user_names) { %> · default for <%= a.user_names %><% } %></div>
     <div class="actions" style="margin-top:12px">
       <a class="btn sm" href="/admin/addresses/<%= a.id %>">Edit</a>
       <% if (!a.is_default && a.active) { %><form method="post" action="/admin/addresses/<%= a.id %>/default"><button class="btn sm">Make default</button></form><% } %>
