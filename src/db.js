@@ -1,13 +1,36 @@
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is not set. Add a PostgreSQL database in Railway and reference its DATABASE_URL.');
-  process.exit(1);
+// Find the database connection. Railway exposes it as DATABASE_URL (or a few other names),
+// or as separate PG* variables when those are referenced instead.
+function databaseUrl() {
+  const e = process.env;
+  for (const k of ['DATABASE_URL', 'DATABASE_PRIVATE_URL', 'DATABASE_PUBLIC_URL', 'POSTGRES_URL', 'POSTGRESQL_URL', 'PG_URL']) {
+    const v = (e[k] || '').trim();
+    if (v && !v.includes('${{')) return { url: v, from: k };
+  }
+  if (e.PGHOST && e.PGUSER) {
+    const url = `postgresql://${encodeURIComponent(e.PGUSER)}:${encodeURIComponent(e.PGPASSWORD || '')}@${e.PGHOST}:${e.PGPORT || 5432}/${e.PGDATABASE || 'railway'}`;
+    return { url, from: 'PGHOST/PGUSER/PGPASSWORD' };
+  }
+  return null;
 }
 
+const found = databaseUrl();
+if (!found) {
+  const e = process.env;
+  const related = Object.keys(e).filter((k) => /DATABASE|POSTGRES|^PG/i.test(k)).sort();
+  console.error('No database connection found.');
+  console.error('Database-related variables this service can see: ' + (related.length
+    ? related.map((k) => `${k}=${!e[k] ? '(empty)' : e[k].includes('${{') ? '(unresolved reference: ' + e[k] + ')' : '(set)'}`).join(', ')
+    : 'none'));
+  console.error('Fix: in Railway, open this app service > Variables, add DATABASE_URL with the value ${{Postgres.DATABASE_URL}} (use your database service\'s exact name), save, then Deploy.');
+  process.exit(1);
+}
+console.log(`Using database connection from ${found.from}`);
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: found.url,
   ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
 });
 
