@@ -1,0 +1,81 @@
+<%- include('../partials/header') %>
+<% const self = !isNew && u.id === user.id; %>
+<div class="page-head"><div><a href="/admin/users" class="small">← Users</a><h1><%= isNew ? 'Add user' : u.name %></h1>
+  <% if (!isNew) { %><div class="muted">Added <%= fmtDate(u.created_at) %> · last sign-in <%= u.last_login_at ? fmtDateTime(u.last_login_at) : 'never' %></div><% } %></div></div>
+<%- include('_nav') %>
+<form method="post" action="<%= isNew ? '/admin/users' : '/admin/users/' + u.id %>" class="card user-form" autocomplete="off">
+  <h2>Details</h2>
+  <div class="grid g2">
+    <div class="field"><label for="name">Name</label><input type="text" id="name" name="name" value="<%= u.name || '' %>" required autofocus></div>
+    <div class="field"><label for="email">Email</label><input type="email" id="email" name="email" value="<%= u.email || '' %>" required autocomplete="off"><div class="hint">They sign in with this. Supplier emails can also CC it.</div></div>
+  </div>
+
+  <h2 style="margin-top:10px">Access</h2>
+  <div class="roles">
+    <label class="role-card"><input type="radio" name="role" value="user" <%= u.role !== 'admin' ? 'checked' : '' %> <%= self ? 'disabled' : '' %>>
+      <span><strong>User</strong><span class="muted small">Places standard and custom orders, views order history, PDFs and reports.</span></span></label>
+    <label class="role-card"><input type="radio" name="role" value="admin" <%= u.role === 'admin' ? 'checked' : '' %>>
+      <span><strong>Admin</strong><span class="muted small">Everything a user can do, plus styles &amp; materials, drawings, suppliers, catalog, users and settings.</span></span></label>
+  </div>
+  <% if (self) { %><input type="hidden" name="role" value="admin"><div class="hint">You can't change your own access.</div><% } %>
+
+  <% if (!isNew) { %>
+  <div class="field" style="margin-top:16px">
+    <label class="switch"><input type="checkbox" name="active" <%= u.active ? 'checked' : '' %> <%= self ? 'disabled' : '' %>><span class="track"></span> Account active</label>
+    <div class="hint">Turn off to stop someone signing in. Their past orders stay in history.</div>
+    <% if (self) { %><input type="hidden" name="active" value="on"><% } %>
+  </div>
+  <% } %>
+
+  <h2 style="margin-top:10px"><%= isNew ? 'Password' : 'Reset password' %></h2>
+  <div class="field">
+    <label for="password"><%= isNew ? 'Temporary password' : 'New password' %> <% if (!isNew) { %><span class="muted">(leave blank to keep the current one)</span><% } %></label>
+    <div class="inline pw">
+      <input type="text" id="password" name="password" minlength="8" <%= isNew ? 'required' : '' %> autocomplete="new-password" placeholder="At least 8 characters" style="flex:1;font-family:ui-monospace,Menlo,Consolas,monospace">
+      <button type="button" class="btn" id="genPw">Generate</button>
+      <button type="button" class="btn" id="copyPw">Copy</button>
+    </div>
+    <div class="hint">Give it to them in person or by text; they can change it under their name → My account.</div>
+  </div>
+
+  <div class="actions" style="margin-top:8px">
+    <button class="btn primary"><%= isNew ? 'Add user' : 'Save changes' %></button>
+    <a class="btn" href="/admin/users">Cancel</a>
+  </div>
+</form>
+<style>
+.user-form { max-width: 760px; }
+.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .roles { grid-template-columns: 1fr; } }
+.role-card { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 12px 14px; cursor: pointer; font-weight: 400; margin: 0; }
+.role-card:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.role-card input { margin-top: 3px; }
+.role-card > span { display: flex; flex-direction: column; gap: 2px; }
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch .track { width: 40px; height: 22px; border-radius: 11px; background: var(--line-strong); position: relative; transition: background .15s; flex: none; }
+.switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch input:checked + .track { background: var(--ok); }
+.switch input:checked + .track::after { transform: translateX(18px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch input:disabled + .track { opacity: .6; }
+.pw { flex-wrap: nowrap; }
+@media (max-width: 520px) { .pw { flex-wrap: wrap; } }
+</style>
+<script>
+(function () {
+  const pw = document.getElementById('password');
+  document.getElementById('genPw').onclick = () => {
+    const words = ['barn', 'cedar', 'ridge', 'steel', 'maple', 'gable', 'loft', 'trim', 'oak', 'eave', 'stone', 'river'];
+    const a = new Uint32Array(3); crypto.getRandomValues(a);
+    pw.value = words[a[0] % words.length] + '-' + words[a[1] % words.length] + '-' + (1000 + a[2] % 9000);
+    pw.focus(); pw.select();
+  };
+  document.getElementById('copyPw').onclick = async (e) => {
+    if (!pw.value) return;
+    try { await navigator.clipboard.writeText(pw.value); e.target.textContent = 'Copied'; } catch { pw.select(); }
+    setTimeout(() => { e.target.textContent = 'Copy'; }, 1500);
+  };
+})();
+</script>
+<%- include('../partials/footer') %>

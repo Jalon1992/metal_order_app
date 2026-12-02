@@ -42,7 +42,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
 .g2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .g3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
 .g4 { grid-template-columns: repeat(4, minmax(0,1fr)); }
-@media (max-width: 860px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } .topbar .inner { flex-wrap: wrap; height: auto; padding: 10px 16px 6px; gap: 8px; } .brand { flex: 1; } .nav { order: 3; flex-basis: 100%; } }
+@media (max-width: 860px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } .topbar .inner { flex-wrap: wrap; height: auto; padding: 10px 16px 6px; gap: 8px; } .brand { flex: 1; } .nav { order: 3; flex-basis: 100%; flex-wrap: wrap; overflow: visible; } }
 
 /* Stat tiles */
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }

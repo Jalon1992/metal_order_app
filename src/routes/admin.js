@@ -461,37 +461,62 @@ router.post('/suppliers/:id/delete', async (req, res, next) => {
 /* ---------------- Users ---------------- */
 router.get('/users', async (req, res, next) => {
   try {
-    const users = await db.all('SELECT id, name, email, role, active, created_at FROM users ORDER BY active DESC, name');
+    const users = await db.all(`SELECT u.id, u.name, u.email, u.role, u.active, u.created_at, u.last_login_at,
+        (SELECT COUNT(*)::int FROM orders o WHERE o.created_by=u.id AND o.status <> 'draft') AS orders
+      FROM users u ORDER BY u.active DESC, u.role, lower(u.name)`);
     res.render('admin/users', { title: 'Users', users });
   } catch (e) { next(e); }
 });
-router.post('/users', async (req, res, next) => {
+router.get('/users/new', (req, res) => res.render('admin/user', { title: 'Add user', u: { role: 'user', active: true }, isNew: true }));
+router.get('/users/:id', async (req, res, next) => {
   try {
-    const { name, email, password, role } = req.body;
-    if (!name || !email || !password || password.length < 8) { flash(req, 'error', 'Name, email and a password of at least 8 characters are required.'); return res.redirect('/admin/users'); }
-    await db.q('INSERT INTO users(name,email,password_hash,role) VALUES ($1,$2,$3,$4)', [name.trim(), email.toLowerCase().trim(), bcrypt.hashSync(password, 10), role === 'admin' ? 'admin' : 'user']);
-    flash(req, 'ok', `User ${email} added.`);
+    const u = await db.one('SELECT id, name, email, role, active, created_at, last_login_at FROM users WHERE id=$1', [req.params.id]);
+    if (!u) return next();
+    res.render('admin/user', { title: u.name, u, isNew: false });
+  } catch (e) { next(e); }
+});
+const cleanEmail = (e) => String(e || '').toLowerCase().trim();
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+router.post('/users', async (req, res, next) => {
+  const { name, password, role } = req.body;
+  const email = cleanEmail(req.body.email);
+  const back = (msg) => { res.locals.flash = { type: 'error', msg }; res.render('admin/user', { title: 'Add user', u: { name, email, role, active: true }, isNew: true }); };
+  try {
+    if (!String(name || '').trim()) return back('Enter the person\'s name.');
+    if (!validEmail(email)) return back('Enter a valid email address.');
+    if (!password || password.length < 8) return back('The password must be at least 8 characters.');
+    await db.q('INSERT INTO users(name,email,password_hash,role) VALUES ($1,$2,$3,$4)', [name.trim(), email, bcrypt.hashSync(password, 10), role === 'admin' ? 'admin' : 'user']);
+    flash(req, 'ok', `Added ${name.trim()}. They can sign in with ${email} and the password you set.`);
     res.redirect('/admin/users');
   } catch (e) {
-    if (e.code === '23505') { flash(req, 'error', 'A user with that email already exists.'); return res.redirect('/admin/users'); }
+    if (e.code === '23505') return back('Someone already uses that email address.');
     next(e);
   }
 });
 router.post('/users/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    const { name, email, role, password } = req.body;
+    const u = await db.one('SELECT * FROM users WHERE id=$1', [id]);
+    if (!u) return next();
+    const name = String(req.body.name || '').trim() || u.name;
+    const email = cleanEmail(req.body.email) || u.email;
+    const role = req.body.role === 'admin' ? 'admin' : 'user';
     const active = bool(req.body.active);
-    if (id === req.user.id && (role !== 'admin' || !active)) { flash(req, 'error', "You can't remove your own admin access or deactivate yourself."); return res.redirect('/admin/users'); }
-    await db.q('UPDATE users SET name=$1, email=$2, role=$3, active=$4 WHERE id=$5', [name.trim(), email.toLowerCase().trim(), role === 'admin' ? 'admin' : 'user', active, id]);
-    if (password) {
-      if (password.length < 8) { flash(req, 'error', 'Password must be at least 8 characters.'); return res.redirect('/admin/users'); }
-      await db.q('UPDATE users SET password_hash=$1 WHERE id=$2', [bcrypt.hashSync(password, 10), id]);
+    const { password } = req.body;
+    const fail = (msg) => { flash(req, 'error', msg); res.redirect(`/admin/users/${id}`); };
+    if (id === req.user.id && (role !== 'admin' || !active)) return fail("You can't remove your own admin access or turn off your own account.");
+    if (!validEmail(email)) return fail('Enter a valid email address.');
+    if (password && password.length < 8) return fail('The new password must be at least 8 characters.');
+    if (u.role === 'admin' && (role !== 'admin' || !active)) {
+      const others = await db.one("SELECT COUNT(*)::int AS n FROM users WHERE role='admin' AND active AND id<>$1", [id]);
+      if (!others.n) return fail('There must be at least one active admin.');
     }
-    flash(req, 'ok', 'User updated.');
+    await db.q('UPDATE users SET name=$1, email=$2, role=$3, active=$4 WHERE id=$5', [name, email, role, active, id]);
+    if (password) await db.q('UPDATE users SET password_hash=$1 WHERE id=$2', [bcrypt.hashSync(password, 10), id]);
+    flash(req, 'ok', `Saved ${name}.${password ? ' Their password was changed.' : ''}`);
     res.redirect('/admin/users');
   } catch (e) {
-    if (e.code === '23505') { flash(req, 'error', 'Another user already has that email.'); return res.redirect('/admin/users'); }
+    if (e.code === '23505') { flash(req, 'error', 'Someone else already uses that email address.'); return res.redirect(`/admin/users/${req.params.id}`); }
     next(e);
   }
 });

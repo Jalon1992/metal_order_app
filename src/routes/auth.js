@@ -25,6 +25,7 @@ router.post('/login', async (req, res, next) => {
     }
     attempts.delete(ip);
     req.session.uid = u.id;
+    db.q('UPDATE users SET last_login_at=now() WHERE id=$1', [u.id]).catch(() => {});
     res.redirect(dest);
   } catch (e) { next(e); }
 });

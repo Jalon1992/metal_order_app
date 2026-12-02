@@ -1,28 +1,46 @@
 <%- include('../partials/header') %>
-<div class="page-head"><div><h1>Users</h1><div class="muted"><strong>Admins</strong> manage the back end. <strong>Users</strong> can place orders and view orders &amp; reports.</div></div></div>
-<%- include('_nav') %>
-<div class="grid" style="grid-template-columns:minmax(0,1fr) 320px;align-items:start">
-  <% users.forEach(u => { %><form method="post" action="/admin/users/<%= u.id %>" id="u<%= u.id %>"></form><% }) %>
-  <div class="card flush"><div class="table-wrap"><table class="t edit">
-    <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Active</th><th>Reset password</th><th></th></tr></thead>
-    <tbody>
-    <% users.forEach(u => { %><tr>
-      <td><input form="u<%= u.id %>" type="text" name="name" value="<%= u.name %>" required></td>
-      <td><input form="u<%= u.id %>" type="email" name="email" value="<%= u.email %>" required></td>
-      <td><select form="u<%= u.id %>" name="role"><option value="user">User</option><option value="admin" <%= u.role === 'admin' ? 'selected' : '' %>>Admin</option></select></td>
-      <td style="text-align:center"><input form="u<%= u.id %>" type="checkbox" name="active" <%= u.active ? 'checked' : '' %>></td>
-      <td><input form="u<%= u.id %>" type="password" name="password" placeholder="leave blank" autocomplete="new-password"></td>
-      <td><button form="u<%= u.id %>" class="btn sm">Save</button></td>
-    </tr><% }) %>
-    </tbody></table></div></div>
-  <form class="card" method="post" action="/admin/users">
-    <h2>Add user</h2>
-    <div class="field"><label>Name</label><input type="text" name="name" required></div>
-    <div class="field"><label>Email</label><input type="email" name="email" required></div>
-    <div class="field"><label>Temporary password</label><input type="text" name="password" minlength="8" required><div class="hint">At least 8 characters. They can change it under their name → My account.</div></div>
-    <div class="field"><label>Role</label><select name="role"><option value="user">User – place orders</option><option value="admin">Admin – full access</option></select></div>
-    <button class="btn primary">Add user</button>
-  </form>
+<%
+  const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  const ago = (d) => { if (!d) return 'Never'; const s = (Date.now() - new Date(d)) / 1000; if (s < 3600) return 'Just now'; if (s < 86400) return Math.floor(s / 3600) + ' h ago'; if (s < 86400 * 30) return Math.floor(s / 86400) + ' days ago'; return fmtDate(d); };
+  const active = users.filter(u => u.active).length;
+%>
+<div class="page-head">
+  <div><h1>Users</h1><div class="muted"><%= active %> active · Admins manage setup; users place orders and see orders &amp; reports.</div></div>
+  <a class="btn primary" href="/admin/users/new">+ Add user</a>
 </div>
-<style>@media (max-width: 860px) { .grid[style] { grid-template-columns: 1fr !important; } }</style>
+<%- include('_nav') %>
+<div class="card flush">
+  <div class="user-list">
+  <% users.forEach(u => { %>
+    <a class="user-row<%= u.active ? '' : ' off' %>" href="/admin/users/<%= u.id %>">
+      <span class="avatar <%= u.role %>"><%= initials(u.name) %></span>
+      <span class="who-col"><span class="nm"><strong><%= u.name %></strong><% if (u.id === user.id) { %> <span class="muted small">(you)</span><% } %></span><span class="muted small"><%= u.email %></span></span>
+      <span class="meta-col"><span class="badge <%= u.role === 'admin' ? 'sent' : '' %>"><%= u.role === 'admin' ? 'Admin' : 'User' %></span><% if (!u.active) { %> <span class="badge cancelled">Turned off</span><% } %></span>
+      <span class="meta-col small muted"><span class="lbl">Last sign-in</span><%= ago(u.last_login_at) %></span>
+      <span class="meta-col small muted"><span class="lbl">Orders placed</span><%= u.orders %></span>
+      <span class="edit">Edit →</span>
+    </a>
+  <% }) %>
+  </div>
+</div>
+<style>
+.user-list { display: flex; flex-direction: column; }
+.user-row { display: grid; grid-template-columns: 44px minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); color: inherit; }
+.user-row:last-child { border-bottom: none; }
+.user-row:hover { background: #f8fafc; text-decoration: none; }
+.user-row.off { opacity: .6; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: #eef1f4; color: var(--muted); }
+.avatar.admin { background: var(--accent-soft); color: var(--accent); }
+.who-col { display: flex; flex-direction: column; min-width: 0; }
+.who-col > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-col { min-width: 0; }
+.meta-col .lbl { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.user-row .edit { color: var(--accent); font-weight: 600; font-size: 13px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .user-row { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 6px; }
+  .user-row .meta-col:nth-of-type(4), .user-row .meta-col:nth-of-type(5) { display: none; }
+  .user-row .meta-col { grid-column: 2; }
+  .user-row .edit { grid-row: 1; grid-column: 3; }
+}
+</style>
 <%- include('../partials/footer') %>
