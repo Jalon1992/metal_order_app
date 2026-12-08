@@ -41,9 +41,12 @@
       <h3>Sending to</h3>
       <div><strong><%= sup.name || '—' %></strong></div>
       <div><%= sup.email || 'No email on file' %></div>
-      <% const ccList = [sup.cc, settings.cc_user === 'true' ? user.email : ''].filter(Boolean).join(', '); %>
-      <% if (ccList) { %><div class="muted small">CC: <%= ccList %></div><% } %>
-      <% if (settings.bcc_company === 'true' && settings.company_email) { %><div class="muted small">BCC: <%= settings.company_email %></div><% } %>
+      <dl class="kv small" style="margin-top:8px">
+        <dt>From</dt><dd style="font-weight:500"><%= plan.from.name ? plan.from.name + ' <' + plan.from.address + '>' : (plan.from.address || 'Not set') %></dd>
+        <% if (plan.cc.length) { %><dt>CC</dt><dd style="font-weight:500"><%= plan.cc.join(', ') %></dd><% } %>
+        <% if (plan.bcc.length) { %><dt>BCC</dt><dd style="font-weight:500"><%= plan.bcc.join(', ') %></dd><% } %>
+      </dl>
+      <% if (plan.office && plan.officeMode !== 'none') { %><div class="muted small" style="margin-top:4px">Main office copied (<%= plan.officeMode.toUpperCase() %>).</div><% } %>
     </div>
     <% if (sizeFiles.length) { %>
     <div class="card">

@@ -3,7 +3,7 @@ const db = require('../db');
 const { requireLogin, requireAdmin, flash } = require('../auth');
 const { buildPoPdf } = require('../pdf');
 const { parseLength } = require('../units');
-const { renumberOrder, placeOrder, trySend, supplierSnapshot, orderForPdf, sizeDrawings, resolveShipTo, getAddresses, formatAddress, STATUS_LABELS } = require('../orders');
+const { emailPlan, renumberOrder, placeOrder, trySend, supplierSnapshot, orderForPdf, sizeDrawings, resolveShipTo, getAddresses, formatAddress, STATUS_LABELS } = require('../orders');
 const { getCatalog } = require('../catalog');
 const drawings = require('../drawings');
 const router = express.Router();
@@ -182,7 +182,8 @@ router.get('/orders/:id/preview', async (req, res, next) => {
       ? (await db.all('SELECT id, filename, mime FROM order_files WHERE order_id=$1 ORDER BY id', [order.id])).map((f) => ({ ...f, url: `/orders/${order.id}/files/${f.id}` }))
       : (await db.all('SELECT id, filename, mime FROM size_drawings WHERE size_id=$1 AND data IS NOT NULL ORDER BY id', [order.size_id || 0])).map((f) => ({ ...f, url: `/drawings/${f.id}` }));
     const editUrl = custom ? `/orders/custom?draft=${order.id}` : `/orders/new?draft=${order.id}`;
-    res.render('order_preview', { title: 'Preview purchase order', order, problems, peek, settings, files: custom || order.attach_drawings ? sizeFiles : [], sizeFiles, editUrl, custom });
+    const plan = emailPlan(order, settings, req.user);
+    res.render('order_preview', { title: 'Preview purchase order', plan, order, problems, peek, settings, files: custom || order.attach_drawings ? sizeFiles : [], sizeFiles, editUrl, custom });
   } catch (e) { next(e); }
 });
 
@@ -204,10 +205,14 @@ router.get('/orders/:id/pdf', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+const fallbackNote = (r, user) => (r.fallback
+  ? ` The mail service wouldn't send as ${user.email}, so it went from the company address with your name and you were copied. (${r.fallback})`
+  : '');
+
 router.post('/orders/:id/place', async (req, res, next) => {
   try {
     const r = await placeOrder(req.params.id, req.user, { poNumber: req.body.po_number });
-    if (r.emailed) flash(req, 'ok', `Order ${r.order.po_number} placed and emailed to ${r.to}.`);
+    if (r.emailed) flash(req, r.fallback ? 'warn' : 'ok', `Order ${r.order.po_number} placed and emailed to ${r.to}${r.fromUser ? ` from ${req.user.email}` : ''}.${fallbackNote(r, req.user)}`);
     else flash(req, 'error', `Order ${r.order.po_number} was saved, but the email failed: ${r.error}. Fix email settings and click "Resend email".`);
     res.redirect(`/orders/${req.params.id}`);
   } catch (e) {
@@ -232,7 +237,7 @@ router.post('/orders/:id/resend', async (req, res, next) => {
     const order = await db.one("SELECT * FROM orders WHERE id=$1 AND pdf IS NOT NULL", [req.params.id]);
     if (!order) return next();
     const r = await trySend(order, await db.getSettings(), req.user);
-    flash(req, r.emailed ? 'ok' : 'error', r.emailed ? `Emailed ${order.po_number} to ${r.to}.` : `Email failed: ${r.error}`);
+    flash(req, !r.emailed ? 'error' : r.fallback ? 'warn' : 'ok', r.emailed ? `Emailed ${order.po_number} to ${r.to}${r.fromUser ? ` from ${req.user.email}` : ''}.${fallbackNote(r, req.user)}` : `Email failed: ${r.error}`);
     res.redirect(`/orders/${order.id}`);
   } catch (e) { next(e); }
 });

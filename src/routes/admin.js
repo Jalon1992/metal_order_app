@@ -647,8 +647,11 @@ router.post('/settings/test-email', async (req, res) => {
   try {
     const s = await db.getSettings();
     const to = req.body.to || req.user.email;
-    await sendMail(s, { to, subject: `Test email from ${s.company_name}`, text: 'Your metal ordering app can send email. 🎉' });
-    flash(req, 'ok', `Test email sent to ${to}.`);
+    const { emailPlan, sendAsUserOrCompany } = require('../orders');
+    const plan = emailPlan({ supplier_snapshot: { email: to } }, { ...s, office_copy: 'none', cc_user: 'false' }, req.user);
+    const r = await sendAsUserOrCompany(s, plan, { to, subject: `Test email from ${s.company_name}`, text: 'Your metal ordering app can send email. 🎉', replyTo: req.user.email }, req.user);
+    if (r.fallback) flash(req, 'warn', `Test email sent to ${to}, but from the company address: the mail service wouldn't send as ${req.user.email} (${r.fallback}). POs will go out as "${req.user.name} via ${s.company_name}".`);
+    else flash(req, 'ok', `Test email sent to ${to}${r.fromUser ? ` from ${req.user.email}` : ''}.`);
   } catch (e) { flash(req, 'error', 'Test email failed: ' + e.message); }
   res.redirect('/admin/settings#email');
 });
