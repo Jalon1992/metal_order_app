@@ -66,6 +66,26 @@
     return { pts, dirs };
   }
 
+  // Rebuild legs and bends from a list of points (used when a point is dragged)
+  function fromPoints(d, pts) {
+    const segs = []; let prevAbs = null; let dir0 = d.dir0;
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i].x - pts[i - 1].x, dy = pts[i].y - pts[i - 1].y;
+      const abs = Math.atan2(-dy, dx) / DEG;
+      if (i === 1) dir0 = abs;
+      else {
+        let turn = abs - prevAbs;
+        while (turn > 180) turn -= 360; while (turn <= -180) turn += 360;
+        segs[i - 2].angle = Math.round((180 - Math.abs(turn)) * 10) / 10;
+        segs[i - 2].dir = turn >= 0 ? 'L' : 'R';
+      }
+      segs.push({ len: Math.round(Math.hypot(dx, dy) * 16) / 16, angle: 90, dir: 'L' });
+      prevAbs = abs;
+    }
+    if (segs.length && d.segs.length) { const last = d.segs[d.segs.length - 1]; segs[segs.length - 1].angle = last.angle; segs[segs.length - 1].dir = last.dir; }
+    d.origin = { x: pts[0].x, y: pts[0].y }; d.dir0 = Math.round(dir0 * 100) / 100; d.segs = segs;
+  }
+
   function stretchOut(d) {
     d = normalize(d);
     const hems = (d.hemStart !== 'none' ? 1 : 0) + (d.hemEnd !== 'none' ? 1 : 0);
@@ -81,19 +101,20 @@
     const ink = opts.ink || '#111';
     if (pts.length > 1) {
       out.push(`<polyline points="${pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(' ')}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linejoin="round" stroke-linecap="round"/>`);
-      const hemSide = (u) => (d.paint === 'L' ? rightOf(u) : leftOf(u));
-      const hem = (P, uInto, kind) => {
+      // The hem folds toward the back (the side opposite the color), judged against the direction of travel
+      const backOf = (uTravel) => (d.paint === 'L' ? rightOf(uTravel) : leftOf(uTravel));
+      const hem = (P, uInto, kind, n) => {
         if (kind === 'none') return;
         const gap = (kind === 'closed' ? 0.1 : 0.35) * Math.max(1, k * 0.8);
-        const n = hemSide(uInto);
         const Q = add(P, n, gap);
         const out1 = add(P, uInto, -gap * 0.9), out2 = add(Q, uInto, -gap * 0.9);
         const E = add(Q, uInto, Number(d.hemLen) || 0.5);
         out.push(`<path d="M${P.x},${P.y} C${out1.x},${out1.y} ${out2.x},${out2.y} ${Q.x},${Q.y} L${E.x},${E.y}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linecap="round"/>`);
       };
-      hem(pts[0], unit(dirs[0]), d.hemStart);
+      const uStart = unit(dirs[0]);
+      hem(pts[0], uStart, d.hemStart, backOf(uStart));
       const uEnd = unit(dirs[dirs.length - 1]);
-      hem(pts[pts.length - 1], { x: -uEnd.x, y: -uEnd.y }, d.hemEnd);
+      hem(pts[pts.length - 1], { x: -uEnd.x, y: -uEnd.y }, d.hemEnd, backOf(uEnd));
 
       // leg length labels on the side away from the color arrow
       d.segs.forEach((s, i) => {
@@ -124,7 +145,14 @@
       const t = add(mid, n, 2.6 * k);
       out.push(`<text x="${t.x}" y="${t.y}" font-size="${font * 0.85}" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" fill="#c0392b">Color side</text>`);
     }
-    if (opts.vertices) pts.forEach((p) => out.push(`<circle cx="${p.x}" cy="${p.y}" r="${0.13 * k}" fill="${opts.accent || '#2c6aa3'}"/>`));
+    if (opts.editable && pts.length > 1) {
+      for (let i = 0; i < pts.length - 1; i++) out.push(`<line data-s="${i}" class="td-leg" x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[i + 1].x}" y2="${pts[i + 1].y}" stroke="transparent" stroke-width="${0.7 * k}"/>`);
+    }
+    if (opts.vertices) pts.forEach((p, i) => {
+      const on = opts.active === i;
+      out.push(`<circle cx="${p.x}" cy="${p.y}" r="${(on ? 0.22 : 0.15) * k}" fill="${opts.accent || '#2c6aa3'}" stroke="#fff" stroke-width="${0.04 * k}"/>`);
+      if (opts.editable) out.push(`<circle data-v="${i}" class="td-handle" cx="${p.x}" cy="${p.y}" r="${0.55 * k}" fill="transparent"/>`);
+    });
     return out.join('');
   }
   const arrowDefs = (k) => `<defs><marker id="td-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="${5}" markerHeight="${5}" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>`;
@@ -182,6 +210,7 @@
 .td-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .td-svg{width:100%;aspect-ratio:3/2;background:#fff;border:1px solid var(--line,#dde2e8);border-radius:8px;touch-action:none;cursor:crosshair;display:block}
 .td-svg.idle{cursor:default}
+.td-svg .td-handle{cursor:grab}.td-svg .td-leg{cursor:copy}.td-svg.dragging,.td-svg.dragging *{cursor:grabbing}
 .td-side{padding:12px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .td-side label{display:block;font-weight:600;font-size:12.5px;margin-bottom:3px}
 .td-side input[type=text],.td-side select{width:100%;padding:6px 8px;border:1px solid var(--line-strong,#c3cbd4);border-radius:6px;font:inherit;background:var(--surface,#fff);color:var(--ink,#1d2733)}
@@ -215,7 +244,7 @@
     if (!d.title && opts.title) d.title = opts.title;
     let drawing = d.segs.length === 0; // start in draw mode for a new design
     let anchorSet = d.segs.length > 0;
-    let hover = null; let selected = null;
+    let hover = null; let selected = null; let drag = null; let lastPress = null;
     const history = [];
     const pushHistory = () => { history.push(JSON.stringify({ d, anchorSet })); if (history.length > 60) history.shift(); };
 
@@ -223,7 +252,7 @@
     root.className = 'td-overlay';
     root.innerHTML = `<div class="td-modal" role="dialog" aria-modal="true" aria-label="Trim drawing designer">
       <div class="td-head"><h2>Trim drawing designer</h2>
-        <span class="td-hint">Click to place points · angles snap to 5° and lengths to 1/8" · type exact values on the right</span></div>
+        <span class="td-hint">Click to place points · drag any point to adjust · angles snap to 5° and lengths to 1/8"</span></div>
       <div class="td-body">
         <div class="td-canvas-wrap">
           <div class="td-tools">
@@ -278,7 +307,7 @@
     let V = view();
 
     function draw() {
-      if (!drawing) V = view();
+      if (!drawing && !drag) V = view();
       const { x0, y0, w, h, k } = V;
       const grid = [];
       for (let x = Math.ceil(x0); x <= x0 + w; x++) grid.push(`<line x1="${x}" y1="${y0}" x2="${x}" y2="${y0 + h}" stroke="${x % 6 === 0 ? '#d7dde4' : '#eef1f4'}" stroke-width="${0.03 * k}"/>`);
@@ -301,12 +330,12 @@
       svg.setAttribute('viewBox', `${x0} ${y0} ${w} ${h}`);
       svg.classList.toggle('idle', !drawing);
       svg.innerHTML = arrowDefs(k) + grid.join('') + (anchorSet && !d.segs.length ? `<circle cx="${d.origin.x}" cy="${d.origin.y}" r="${0.15 * k}" fill="#2c6aa3"/>` : '') +
-        shapeMarkup(d, k, { vertices: true, selected }) + ghost;
+        shapeMarkup(d, k, { vertices: true, selected, editable: !drawing, active: drag ? drag.i : null }) + ghost;
       $('.td-girth').textContent = fmtIn(stretchOut(d));
       $('[data-a=draw]').classList.toggle('on', drawing);
       $('.td-status').textContent = drawing
         ? (anchorSet ? 'Click to add the next bend point. Press Esc or click ✎ Draw to stop.' : 'Click where the trim starts.')
-        : (d.segs.length ? 'Click ✎ Draw to keep adding legs, or edit lengths and angles on the right.' : 'Click ✎ Draw, then click on the grid to start.');
+        : (d.segs.length ? 'Drag any point to move it · drag a leg to add a bend there · double-click a point to remove it · ✎ Draw adds legs at the end.' : 'Click ✎ Draw, then click on the grid to start.');
     }
 
     function rowsHtml() {
@@ -339,7 +368,60 @@
       return { abs, len, angle, dir, end: add(E, unit(abs), len) };
     }
 
-    svg.addEventListener('pointermove', (ev) => { if (!drawing) return; hover = toSvgPoint(ev); draw(); });
+    // Move point i to c, snapping the leg it hangs from (previous point; next point for the start) to 5° / 1/8"
+    function movePoint(i, c) {
+      const { pts } = geometry(d);
+      const anchor = i > 0 ? pts[i - 1] : pts[1];
+      const dx = c.x - anchor.x, dy = c.y - anchor.y;
+      const len = Math.max(0.25, snap(Math.hypot(dx, dy), 0.125));
+      const abs = snap(Math.atan2(-dy, dx) / DEG, 5);
+      pts[i] = add(anchor, unit(abs), len);
+      fromPoints(d, pts);
+    }
+    svg.addEventListener('pointerdown', (ev) => {
+      if (drawing) return;
+      const h = ev.target.closest('[data-v],[data-s]'); if (!h) return;
+      const c = toSvgPoint(ev); if (!c) return;
+      ev.preventDefault();
+      // Two quick presses on the same point remove it (the neighbours join up)
+      if (h.dataset.v != null) {
+        const vi = Number(h.dataset.v), now = Date.now();
+        if (lastPress && lastPress.i === vi && now - lastPress.t < 400) {
+          lastPress = null;
+          const { pts } = geometry(d);
+          if (pts.length > 2) { pushHistory(); pts.splice(vi, 1); fromPoints(d, pts); rowsHtml(); draw(); }
+          return;
+        }
+        lastPress = { i: vi, t: now };
+      } else lastPress = null;
+      pushHistory();
+      let i;
+      if (h.dataset.v != null) i = Number(h.dataset.v);
+      else {
+        // grab a leg: add a bend point where it was grabbed, then drag it
+        const s = Number(h.dataset.s); const { pts } = geometry(d);
+        const A = pts[s], B = pts[s + 1]; const L2 = (B.x - A.x) ** 2 + (B.y - A.y) ** 2 || 1;
+        const t = Math.min(0.9, Math.max(0.1, ((c.x - A.x) * (B.x - A.x) + (c.y - A.y) * (B.y - A.y)) / L2));
+        pts.splice(s + 1, 0, { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t });
+        fromPoints(d, pts);  // the new point starts as a straight (180°) bend
+        i = s + 1;
+      }
+      drag = { i, id: ev.pointerId, moved: false };
+      try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      svg.classList.add('dragging');
+      draw();
+    });
+    svg.addEventListener('pointerup', (ev) => {
+      if (!drag) return;
+      try { svg.releasePointerCapture(drag.id); } catch (e) { /* ignore */ }
+      // a click without a drag changes nothing (and leaves no undo step)
+      if (!drag.moved && history.length) d = JSON.parse(history.pop()).d;
+      drag = null; svg.classList.remove('dragging'); rowsHtml(); draw();
+    });
+    svg.addEventListener('pointermove', (ev) => {
+      if (drag) { const c = toSvgPoint(ev); if (!c) return; drag.moved = true; lastPress = null; movePoint(drag.i, c); draw(); return; }
+      if (!drawing) return; hover = toSvgPoint(ev); draw();
+    });
     svg.addEventListener('pointerleave', () => { hover = null; draw(); });
     svg.addEventListener('click', (ev) => {
       if (!drawing) return;
@@ -353,7 +435,11 @@
       const nv = view(); if (nv.w > V.w + 0.01 || nv.h > V.h + 0.01) V = nv;
       rowsHtml(); draw();
     });
-    svg.addEventListener('dblclick', (ev) => { ev.preventDefault(); drawing = false; hover = null; draw(); });
+    svg.addEventListener('dblclick', (ev) => {
+      ev.preventDefault();
+      if (!drawing) return; // point removal is handled in pointerdown
+      drawing = false; hover = null; draw();
+    });
 
     tbody.addEventListener('input', (ev) => {
       const tr = ev.target.closest('tr[data-i]'); if (!tr) return;
