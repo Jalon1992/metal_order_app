@@ -4,26 +4,16 @@ function fill(tpl, vars) {
   return String(tpl || '').replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
 }
 
-const splitEmails = (s) => String(s || '').split(/[,;\s]+/).map((x) => x.trim()).filter((x) => x.includes('@'));
-
-/** "Name <a@b.com>" or "a@b.com" -> { name, address } */
-function parseAddress(s) {
-  if (s && typeof s === 'object') return s;
-  const m = String(s || '').trim().match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
-  if (m) return { name: m[1].trim(), address: m[2].trim() };
-  return { name: '', address: String(s || '').trim() };
-}
-const fromHeader = (a) => (a.name ? `"${a.name.replace(/["\\\r\n]/g, '')}" <${a.address}>` : a.address);
+const splitEmails = (s) => String(s || '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 
 /**
  * Send an email using the configured provider.
  * Providers: 'smtp' (any SMTP server: Office 365, Outlook, Yahoo, Zoho, GoDaddy, your host, Gmail, SendGrid/Mailgun SMTP...)
  *            'resend' (HTTPS API – works on hosts that block outbound SMTP ports)
  */
-async function sendMail(settings, { from: fromIn, to, cc, bcc, replyTo, subject, text, attachments = [] }) {
-  const fromAddr = parseAddress(fromIn || settings.mail_from || settings.smtp_user);
-  if (!fromAddr.address) throw new Error('No "From" address configured. Set it in Admin → Settings → Email.');
-  const from = fromHeader(fromAddr);
+async function sendMail(settings, { to, cc, bcc, replyTo, subject, text, attachments = [] }) {
+  const from = settings.mail_from || settings.smtp_user;
+  if (!from) throw new Error('No "From" address configured. Set it in Admin → Settings → Email.');
   const provider = (settings.email_provider || 'smtp').toLowerCase();
 
   if (provider === 'resend') {
@@ -57,4 +47,4 @@ async function sendMail(settings, { from: fromIn, to, cc, bcc, replyTo, subject,
   });
 }
 
-module.exports = { sendMail, fill, splitEmails, parseAddress };
+module.exports = { sendMail, fill, splitEmails };

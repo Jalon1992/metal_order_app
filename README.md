@@ -49,11 +49,6 @@ Common SMTP settings:
 
 After saving, use **Send test email** on the Settings page.
 
-### Who POs come from, and copying the main office
-- **Send POs from** (Admin → Settings → Email): *the person placing the order* (default; their name and email are the sender) or *the company From address*.
-  Sending as each person needs a mail service that allows those addresses: Resend with your domain verified (any address @yourdomain), or Microsoft 365 / Google Workspace where the account in Settings has "Send As" rights for each person. If the service refuses, the PO is sent from the company address as "Name via Company", with replies going to that person, and they're copied. The **Send test** button shows which will happen.
-- **Copy the main office**: CC (default; the supplier sees it and reply-all reaches the office), BCC, or don't copy. The office address is the **Main office email** under Company.
-
 ---
 
 ## Loading metal & trim lists

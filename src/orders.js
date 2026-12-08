@@ -1,7 +1,7 @@
 // Shared order helpers
 const db = require('./db');
 const { buildPoPdf } = require('./pdf');
-const { sendMail, fill, splitEmails, parseAddress } = require('./mailer');
+const { sendMail, fill } = require('./mailer');
 const { formatLength } = require('./units');
 
 function supplierSnapshot(s) {
@@ -37,29 +37,6 @@ async function sizeDrawings(sizeId) {
 }
 const orderFiles = (orderId) => db.all('SELECT id, filename, mime, data FROM order_files WHERE order_id=$1 ORDER BY id', [orderId]);
 
-/**
- * Who a PO email comes from and who gets it.
- * from_mode 'user': sent as the person placing the order (falls back to the company address if refused).
- * office_copy 'cc' | 'bcc' | 'none': copy of every PO to the main office (company email).
- */
-function emailPlan(order, settings, user) {
-  const sup = order.supplier_snapshot || {};
-  const company = parseAddress(settings.mail_from || settings.smtp_user);
-  const asUser = settings.from_mode === 'user' && !!(user && user.email);
-  const from = asUser ? { name: user.name || '', address: user.email } : company;
-  const seen = new Set();
-  const take = (list, e) => { const k = String(e || '').toLowerCase(); if (!k.includes('@') || seen.has(k)) return; seen.add(k); list.push(e); };
-  const to = []; splitEmails(sup.email).forEach((e) => take(to, e));
-  const cc = []; const bcc = [];
-  splitEmails(sup.cc).forEach((e) => take(cc, e));
-  const office = String(settings.company_email || '').trim();
-  const officeMode = settings.office_copy || 'cc';
-  if (office && officeMode === 'cc') take(cc, office);
-  if (office && officeMode === 'bcc') take(bcc, office);
-  if (settings.cc_user === 'true' && user && user.email && !asUser) take(cc, user.email);
-  return { from, company, asUser, to, cc, bcc, office, officeMode, replyTo: (user && user.email) || office || undefined };
-}
-
 async function emailOrder(order, settings, sender, files = []) {
   const sup = order.supplier_snapshot || {};
   if (!sup.email) throw new Error('Supplier has no email address.');
@@ -70,32 +47,21 @@ async function emailOrder(order, settings, sender, files = []) {
     color: order.color, finish: order.finish, job: order.job_name || '',
     user: sender ? sender.name : '', needed_by: order.needed_by ? String(order.needed_by).slice(0, 10) : '',
   };
-  const plan = emailPlan(order, settings, sender);
-  const msg = {
-    to: plan.to.join(','), cc: plan.cc.join(','), bcc: plan.bcc.join(','), replyTo: plan.replyTo,
+  const bcc = [];
+  if (settings.bcc_company === 'true' && settings.company_email) bcc.push(settings.company_email);
+  const cc = [sup.cc];
+  if (settings.cc_user === 'true' && sender && sender.email) cc.push(sender.email);
+  await sendMail(settings, {
+    to: sup.email,
+    cc: cc.filter(Boolean).join(','),
+    bcc: bcc.join(','),
+    replyTo: (sender && sender.email) || settings.company_email || undefined,
     subject: fill(settings.email_subject, vars).replace(/\s{2,}/g, ' ').trim(),
     text: fill(settings.email_body, vars).replace(/[ \t]{2,}/g, ' '),
     attachments: [{ filename: `${order.po_number}.pdf`, content: order.pdf, contentType: 'application/pdf' },
       ...files.map((f) => ({ filename: f.filename, content: f.data, contentType: f.mime }))],
-  };
-  return sendAsUserOrCompany(settings, plan, msg, sender);
-}
-
-/** Try sending as the user; if the mail service refuses, send from the company address "on behalf of" them. */
-async function sendAsUserOrCompany(settings, plan, msg, user) {
-  try {
-    await sendMail(settings, { ...msg, from: plan.from });
-    return { to: plan.to.join(', '), fromUser: plan.asUser };
-  } catch (e) {
-    if (!plan.asUser || !plan.company.address) throw e;
-    console.warn(`Sending as ${plan.from.address} was refused (${e.message}); sending from ${plan.company.address} instead.`);
-    const name = `${user.name} via ${settings.company_name || plan.company.name || 'the office'}`;
-    // Make sure the user still gets a copy when the email can't come from them
-    const cc = msg.cc ? msg.cc.split(',') : [];
-    if (!cc.concat(msg.to.split(','), msg.bcc ? msg.bcc.split(',') : []).some((x) => x.toLowerCase() === user.email.toLowerCase())) cc.push(user.email);
-    await sendMail(settings, { ...msg, cc: cc.join(','), from: { name, address: plan.company.address }, replyTo: user.email });
-    return { to: plan.to.join(', '), fromUser: false, fallback: e.message };
-  }
+  });
+  return sup.email;
 }
 
 /** Final placement: assign PO#, render + store PDF, email supplier. */
@@ -173,10 +139,9 @@ async function renumberOrder(orderId, newPo) {
 async function trySend(order, settings, user, files) {
   try {
     if (!files) files = await orderFiles(order.id);
-    const sent = await emailOrder(order, settings, user, files);
-    const to = sent.to;
+    const to = await emailOrder(order, settings, user, files);
     await db.q("UPDATE orders SET status=CASE WHEN status='placed' THEN 'sent' ELSE status END, email_status='sent', email_to=$1, email_error=NULL, emailed_at=now() WHERE id=$2", [to, order.id]);
-    return { emailed: true, to, fromUser: sent.fromUser, fallback: sent.fallback };
+    return { emailed: true, to };
   } catch (e) {
     console.error('Email failed for', order.po_number, e.message);
     await db.q("UPDATE orders SET email_status='failed', email_error=$1 WHERE id=$2", [e.message, order.id]);
@@ -201,4 +166,4 @@ const getAddresses = () => db.all('SELECT * FROM ship_addresses WHERE active ORD
 
 const STATUS_LABELS = { draft: 'Draft', placed: 'Placed – not emailed', sent: 'Sent', received: 'Received', cancelled: 'Cancelled' };
 
-module.exports = { emailPlan, sendAsUserOrCompany, renumberOrder, formatAddress, resolveShipTo, getAddresses, placeOrder, trySend, sizeDrawings, orderFiles, supplierSnapshot, orderForPdf, STATUS_LABELS, formatLength };
+module.exports = { renumberOrder, formatAddress, resolveShipTo, getAddresses, placeOrder, trySend, sizeDrawings, orderFiles, supplierSnapshot, orderForPdf, STATUS_LABELS, formatLength };
