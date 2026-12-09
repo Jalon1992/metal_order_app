@@ -20,7 +20,13 @@ function fmtDate(d) {
  * order: { po_number, placed_at, created_at, supplier_snapshot, style_name, size_label, color,
  *          finish, job_name, ship_to, needed_by, notes, items:[{kind,part,length_in,qty}], ordered_by }
  */
-function buildPoPdf(order, settings, { draft = false, drawings = [] } = {}) {
+async function buildPoPdf(order, settings, opts = {}) {
+  let logo = null;
+  try { logo = await require('./db').getLogo(); } catch (e) { logo = null; }
+  return renderPoPdf(order, settings, { ...opts, logo });
+}
+
+function renderPoPdf(order, settings, { draft = false, drawings = [], logo = null } = {}) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'LETTER', margins: { top: 48, bottom: 56, left: 48, right: 48 }, bufferPages: true,
       info: { Title: `Purchase Order ${order.po_number || ''}`, Author: settings.company_name } });
@@ -35,7 +41,20 @@ function buildPoPdf(order, settings, { draft = false, drawings = [] } = {}) {
     const sup = order.supplier_snapshot || {};
 
     // ---- Header
-    doc.fillColor(INK).font('Helvetica-Bold').fontSize(18).text(settings.company_name || '', L, 48, { width: W * 0.55 });
+    let nameY = 48;
+    if (logo && logo.data) {
+      // Logo at top-left, up to 210 × 70 pt, keeping its proportions
+      try {
+        const img = doc.openImage(logo.data);
+        const scale = Math.min(210 / img.width, 70 / img.height);
+        const h = img.height * scale;
+        doc.image(img, L, 36, { width: img.width * scale, height: h });
+        nameY = 36 + h + 8;
+      } catch (e) { console.warn('Logo could not be drawn on the PO:', e.message); }
+    }
+    const hideName = logo && logo.data && settings.logo_hide_name === 'true';
+    if (!hideName) doc.fillColor(INK).font('Helvetica-Bold').fontSize(nameY > 48 ? 14 : 18).text(settings.company_name || '', L, nameY, { width: W * 0.55 });
+    else doc.y = nameY - 2;
     doc.font('Helvetica').fontSize(9).fillColor(MUTED);
     const compLines = [settings.company_address, settings.company_phone, settings.company_email].filter(Boolean).join('\n');
     if (compLines) doc.text(compLines, L, doc.y + 2, { width: W * 0.55 });

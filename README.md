@@ -103,6 +103,9 @@ Designed drawings are saved as PNGs like uploaded ones and can be reopened and e
 ## Custom orders
 **Custom order** (top menu) builds a PO that isn't tied to a shed style: pick products from the catalog (metal profiles and trim pieces), type lengths and quantities, and draw any custom trims with the same designer. Each drawn trim gets an order line automatically (named after the drawing, with its stretch-out in the note). Drawings print on the PO and go with the email, and are kept with the order.
 
+## Company logo
+Upload your logo under **Admin → Settings → Logo** (PNG or JPG, up to 5 MB). It prints at the top-left of every new PO, with the company name and address under it; tick *Our logo already shows the company name* to leave the name text off. POs that were already placed keep their original PDF.
+
 ## Ship-to addresses
 Save delivery locations under **Admin → Ship-to addresses** (name, address, on-site contact, phone, delivery notes) and mark one as the default. Every order form has a **Ship to** dropdown with the saved addresses plus **One-time address…** for anything else. The chosen address is printed on the PO. Each user can have their own **default ship-to** (set by an admin on the user's page, or by the user under **My account**); their order forms start on it, and anyone without one uses the company default.
 

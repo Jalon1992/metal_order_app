@@ -178,6 +178,15 @@ CREATE TABLE IF NOT EXISTS ship_addresses (
 );
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS ship_to_id INTEGER REFERENCES ship_addresses(id) ON DELETE SET NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS default_ship_to_id INTEGER REFERENCES ship_addresses(id) ON DELETE SET NULL;
+
+-- v5: company logo (and any future images)
+CREATE TABLE IF NOT EXISTS company_assets (
+  key TEXT PRIMARY KEY,
+  filename TEXT,
+  mime TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 const DEFAULT_SETTINGS = {
@@ -200,6 +209,7 @@ const DEFAULT_SETTINGS = {
   resend_api_key: '',
   bcc_company: 'true',
   cc_user: 'true',
+  logo_hide_name: 'false',
   email_subject: 'Purchase Order {po} from {company}',
   email_body:
     'Hello {supplier_contact},\n\nPlease find attached purchase order {po} for a {style} {size} ({color} / {finish}).\n\nPlease reply to confirm receipt and expected ship date.\n\nThank you,\n{user}\n{company}\n{company_phone}',
@@ -275,4 +285,17 @@ async function saveSettings(obj) {
   }
 }
 
-module.exports = { pool, q, one, all, migrate, getSettings, saveSettings };
+// The logo is read for every PO, so keep it in memory and refresh it when it changes
+let logoCache;
+async function getLogo() {
+  if (logoCache === undefined) logoCache = await one("SELECT filename, mime, data, updated_at FROM company_assets WHERE key='logo'");
+  return logoCache;
+}
+async function setLogo(filename, mime, data) {
+  await q(`INSERT INTO company_assets(key, filename, mime, data) VALUES ('logo',$1,$2,$3)
+    ON CONFLICT (key) DO UPDATE SET filename=EXCLUDED.filename, mime=EXCLUDED.mime, data=EXCLUDED.data, updated_at=now()`, [filename, mime, data]);
+  logoCache = undefined;
+}
+async function deleteLogo() { await q("DELETE FROM company_assets WHERE key='logo'"); logoCache = undefined; }
+
+module.exports = { pool, q, one, all, migrate, getSettings, saveSettings, getLogo, setLogo, deleteLogo };

@@ -627,7 +627,10 @@ router.post('/options/:id', async (req, res, next) => {
 
 /* ---------------- Settings ---------------- */
 router.get('/settings', async (req, res, next) => {
-  try { res.render('admin/settings', { title: 'Settings', s: await db.getSettings() }); } catch (e) { next(e); }
+  try {
+    const logo = await db.getLogo();
+    res.render('admin/settings', { title: 'Settings', s: await db.getSettings(), logo: logo ? { filename: logo.filename, v: new Date(logo.updated_at).getTime() } : null });
+  } catch (e) { next(e); }
 });
 router.post('/settings', async (req, res, next) => {
   try {
@@ -635,6 +638,7 @@ router.post('/settings', async (req, res, next) => {
     b.smtp_secure = bool(b.smtp_secure) ? 'true' : 'false';
     b.bcc_company = bool(b.bcc_company) ? 'true' : 'false';
     b.cc_user = bool(b.cc_user) ? 'true' : 'false';
+    b.logo_hide_name = bool(b.logo_hide_name) ? 'true' : 'false';
     if (!b.smtp_pass) delete b.smtp_pass; // blank = keep existing
     if (!b.resend_api_key) delete b.resend_api_key;
     if (b.po_next && !/^\d+$/.test(b.po_next)) { flash(req, 'error', 'Next PO number must be a whole number.'); return res.redirect('/admin/settings'); }
@@ -643,6 +647,35 @@ router.post('/settings', async (req, res, next) => {
     res.redirect('/admin/settings');
   } catch (e) { next(e); }
 });
+/* ---- Company logo (printed on POs) ---- */
+const logoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+router.get('/logo', async (req, res, next) => {
+  try {
+    const l = await db.getLogo();
+    if (!l) return res.status(404).end();
+    res.set('Content-Type', l.mime); res.set('Cache-Control', 'no-cache'); res.send(l.data);
+  } catch (e) { next(e); }
+});
+router.post('/settings/logo', (req, res, next) => logoUpload.single('logo')(req, res, (err) => {
+  if (err) { flash(req, 'error', err.code === 'LIMIT_FILE_SIZE' ? 'The logo must be 5 MB or smaller.' : err.message); return res.redirect('/admin/settings#logo'); }
+  next();
+}), async (req, res, next) => {
+  try {
+    const f = req.file;
+    if (!f) { flash(req, 'error', 'Choose a logo image to upload.'); return res.redirect('/admin/settings#logo'); }
+    const mime = drawings.sniffMime(f.buffer, f.mimetype);
+    if (mime !== 'image/png' && mime !== 'image/jpeg') { flash(req, 'error', 'Upload the logo as a PNG or JPG image. (Save it as PNG from your design program if it is an SVG, PDF or other format.)'); return res.redirect('/admin/settings#logo'); }
+    // Make sure the PDF library can read it before saving
+    try { const PDFDocument = require('pdfkit'); new PDFDocument().openImage(f.buffer); } catch (e) { flash(req, 'error', `That image couldn't be read (${e.message}). Try saving it again as a standard PNG or JPG.`); return res.redirect('/admin/settings#logo'); }
+    await db.setLogo(drawings.safeName(f.originalname, mime), mime, f.buffer);
+    flash(req, 'ok', 'Logo uploaded. It will appear on new purchase orders.');
+    res.redirect('/admin/settings#logo');
+  } catch (e) { next(e); }
+});
+router.post('/settings/logo/delete', async (req, res, next) => {
+  try { await db.deleteLogo(); flash(req, 'ok', 'Logo removed.'); res.redirect('/admin/settings#logo'); } catch (e) { next(e); }
+});
+
 router.post('/settings/test-email', async (req, res) => {
   try {
     const s = await db.getSettings();
