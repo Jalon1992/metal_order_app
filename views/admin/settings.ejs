@@ -7,9 +7,9 @@
     <div class="logo-box"><% if (logo) { %><img src="/admin/logo?v=<%= logo.v %>" alt="Company logo"><% } else { %><span class="muted small">No logo yet</span><% } %></div>
     <div style="flex:1;min-width:240px">
       <h2 style="margin-bottom:4px">Logo</h2>
-      <p class="muted small" style="margin:0 0 10px">Printed at the top-left of every purchase order. PNG or JPG, up to 5 MB. A wide logo with a transparent or white background looks best.</p>
+      <p class="muted small" style="margin:0 0 10px">Printed at the top-left of every purchase order. SVG (sharpest), PNG or JPG, up to 5 MB. A transparent or white background looks best.</p>
       <form method="post" action="/admin/settings/logo" enctype="multipart/form-data" class="inline">
-        <input type="file" name="logo" accept="image/png,image/jpeg" required style="max-width:320px">
+        <input type="file" name="logo" accept="image/svg+xml,.svg,image/png,image/jpeg" required style="max-width:320px">
         <button class="btn primary"><%= logo ? 'Replace logo' : 'Upload logo' %></button>
       </form>
       <% if (logo) { %><form method="post" action="/admin/settings/logo/delete" style="margin-top:8px" onsubmit="return confirm('Remove the logo from purchase orders?')"><button class="btn sm danger">Remove logo</button></form><% } %>
@@ -18,8 +18,8 @@
 </div>
 <style>
 .logo-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
-.logo-box { width: 240px; height: 96px; border: 1px dashed var(--line-strong); border-radius: 8px; display: grid; place-items: center; background: #fff; padding: 8px; }
-.logo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.logo-box { width: 240px; height: 110px; border: 1px dashed var(--line-strong); border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #fff; padding: 8px; overflow: hidden; flex: none; }
+.logo-box img { display: block; max-width: 222px; max-height: 92px; width: auto; height: auto; object-fit: contain; }
 </style>
 <form method="post" action="/admin/settings">
 <div class="grid g2" style="align-items:start">

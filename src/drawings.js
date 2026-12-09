@@ -15,6 +15,8 @@ function sniffMime(buf, fallback) {
   if (buf.slice(0, 4).toString() === '%PDF') return 'application/pdf';
   if (buf.slice(0, 3).toString() === 'GIF') return 'image/gif';
   if (buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') return 'image/webp';
+  const head = buf.slice(0, 2048).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(head)) return 'image/svg+xml';
   return fallback;
 }
 

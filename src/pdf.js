@@ -1,6 +1,17 @@
 const PDFDocument = require('pdfkit');
 const { formatItemLength, linearFeet, fmtNum } = require('./units');
 const { canEmbedInPdf } = require('./drawings');
+const SVGtoPDF = require('svg-to-pdfkit');
+
+/** Width/height of an SVG from its viewBox (or width/height attributes). */
+function svgSize(svg) {
+  const root = (svg.match(/<svg\b[^>]*>/i) || [''])[0];
+  const vb = root.match(/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
+  if (vb && +vb[1] > 0 && +vb[2] > 0) return { w: +vb[1], h: +vb[2] };
+  const w = parseFloat((root.match(/\swidth\s*=\s*["']([\d.]+)/i) || [])[1]);
+  const h = parseFloat((root.match(/\sheight\s*=\s*["']([\d.]+)/i) || [])[1]);
+  return w > 0 && h > 0 ? { w, h } : { w: 300, h: 100 };
+}
 
 const INK = '#1f2933';
 const MUTED = '#6b7785';
@@ -43,13 +54,21 @@ function renderPoPdf(order, settings, { draft = false, drawings = [], logo = nul
     // ---- Header
     let nameY = 48;
     if (logo && logo.data) {
-      // Logo at top-left, up to 210 × 70 pt, keeping its proportions
+      // Logo at top-left, up to 210 × 80 pt, keeping its proportions
       try {
-        const img = doc.openImage(logo.data);
-        const scale = Math.min(210 / img.width, 70 / img.height);
-        const h = img.height * scale;
-        doc.image(img, L, 36, { width: img.width * scale, height: h });
-        nameY = 36 + h + 8;
+        if (logo.mime === 'image/svg+xml') {
+          const svg = logo.data.toString('utf8');
+          const { w, h: sh } = svgSize(svg);
+          const scale = Math.min(210 / w, 80 / sh);
+          SVGtoPDF(doc, svg, L, 36, { width: w * scale, height: sh * scale, preserveAspectRatio: 'xMinYMin meet', assumePt: true });
+          nameY = 36 + sh * scale + 8;
+        } else {
+          const img = doc.openImage(logo.data);
+          const scale = Math.min(210 / img.width, 80 / img.height);
+          const h = img.height * scale;
+          doc.image(img, L, 36, { width: img.width * scale, height: h });
+          nameY = 36 + h + 8;
+        }
       } catch (e) { console.warn('Logo could not be drawn on the PO:', e.message); }
     }
     const hideName = logo && logo.data && settings.logo_hide_name === 'true';

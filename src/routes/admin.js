@@ -653,7 +653,9 @@ router.get('/logo', async (req, res, next) => {
   try {
     const l = await db.getLogo();
     if (!l) return res.status(404).end();
-    res.set('Content-Type', l.mime); res.set('Cache-Control', 'no-cache'); res.send(l.data);
+    res.set('Content-Type', l.mime); res.set('Cache-Control', 'no-cache');
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"); // SVGs can't run scripts
+    res.send(l.data);
   } catch (e) { next(e); }
 });
 router.post('/settings/logo', (req, res, next) => logoUpload.single('logo')(req, res, (err) => {
@@ -664,9 +666,16 @@ router.post('/settings/logo', (req, res, next) => logoUpload.single('logo')(req,
     const f = req.file;
     if (!f) { flash(req, 'error', 'Choose a logo image to upload.'); return res.redirect('/admin/settings#logo'); }
     const mime = drawings.sniffMime(f.buffer, f.mimetype);
-    if (mime !== 'image/png' && mime !== 'image/jpeg') { flash(req, 'error', 'Upload the logo as a PNG or JPG image. (Save it as PNG from your design program if it is an SVG, PDF or other format.)'); return res.redirect('/admin/settings#logo'); }
-    // Make sure the PDF library can read it before saving
-    try { const PDFDocument = require('pdfkit'); new PDFDocument().openImage(f.buffer); } catch (e) { flash(req, 'error', `That image couldn't be read (${e.message}). Try saving it again as a standard PNG or JPG.`); return res.redirect('/admin/settings#logo'); }
+    if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(mime)) { flash(req, 'error', 'Upload the logo as an SVG, PNG or JPG image. (Export it in one of those formats from your design program if it is a PDF, AI or other file.)'); return res.redirect('/admin/settings#logo'); }
+    // Make sure the PDF library can draw it before saving
+    try {
+      const PDFDocument = require('pdfkit');
+      const doc = new PDFDocument();
+      if (mime === 'image/svg+xml') {
+        let warned = null;
+        require('svg-to-pdfkit')(doc, f.buffer.toString('utf8'), 0, 0, { width: 200, height: 80, assumePt: true, warningCallback: (w) => { warned = warned || w; } });
+      } else doc.openImage(f.buffer);
+    } catch (e) { flash(req, 'error', `That image couldn't be read (${e.message}). Try exporting it again as SVG or PNG.`); return res.redirect('/admin/settings#logo'); }
     await db.setLogo(drawings.safeName(f.originalname, mime), mime, f.buffer);
     flash(req, 'ok', 'Logo uploaded. It will appear on new purchase orders.');
     res.redirect('/admin/settings#logo');
