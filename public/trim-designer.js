@@ -103,13 +103,25 @@
       out.push(`<polyline points="${pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(' ')}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linejoin="round" stroke-linecap="round"/>`);
       // The hem folds toward the back (the side opposite the color), judged against the direction of travel
       const backOf = (uTravel) => (d.paint === 'L' ? rightOf(uTravel) : leftOf(uTravel));
+      // Hems are drawn in their own color, a little larger than scale so they're easy to see, and labeled
+      const HEM = opts.hemInk || '#d9480f';
       const hem = (P, uInto, kind, n) => {
         if (kind === 'none') return;
-        const gap = (kind === 'closed' ? 0.1 : 0.35) * Math.max(1, k * 0.8);
+        const hemLen = Number(d.hemLen) || 0.5;
+        const gap = (kind === 'closed' ? 0.28 : 0.7) * k;
+        const drawLen = Math.max(hemLen, 1.1 * k);
         const Q = add(P, n, gap);
         const out1 = add(P, uInto, -gap * 0.9), out2 = add(Q, uInto, -gap * 0.9);
-        const E = add(Q, uInto, Number(d.hemLen) || 0.5);
-        out.push(`<path d="M${P.x},${P.y} C${out1.x},${out1.y} ${out2.x},${out2.y} ${Q.x},${Q.y} L${E.x},${E.y}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linecap="round"/>`);
+        const E = add(Q, uInto, drawLen);
+        out.push(`<path d="M${P.x},${P.y} C${out1.x},${out1.y} ${out2.x},${out2.y} ${Q.x},${Q.y} L${E.x},${E.y}" fill="none" stroke="${HEM}" stroke-width="${stroke * 1.25}" stroke-linecap="round" stroke-linejoin="round"/>`);
+        // label just outside the fold, with a short leader line to the hem
+        const mid = add(add(P, n, gap / 2), uInto, -gap * 0.7);
+        const lab = add(add(P, n, gap + 1.5 * k), uInto, -1.4 * k);
+        const text = `${kind === 'closed' ? 'Closed' : 'Open'} hem ${fmtIn(hemLen)}`;
+        out.push(`<line x1="${mid.x}" y1="${mid.y}" x2="${lab.x}" y2="${lab.y}" stroke="${HEM}" stroke-width="${stroke * 0.5}" stroke-dasharray="${0.15 * k} ${0.1 * k}"/>`);
+        const tw = text.length * font * 0.5;
+        out.push(`<rect x="${lab.x - tw / 2 - 0.15 * k}" y="${lab.y - font * 0.62}" width="${tw + 0.3 * k}" height="${font * 1.24}" rx="${0.15 * k}" fill="#fff" fill-opacity=".9" stroke="${HEM}" stroke-width="${stroke * 0.4}"/>`);
+        out.push(`<text x="${lab.x}" y="${lab.y}" font-size="${font * 0.85}" font-weight="bold" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" fill="${HEM}">${esc(text)}</text>`);
       };
       const uStart = unit(dirs[0]);
       hem(pts[0], uStart, d.hemStart, backOf(uStart));
@@ -169,7 +181,8 @@
     const B = bounds(d);
     const size = Math.max(B.w, B.h, 6);
     const k = size / 16;
-    const m = 3.4 * k, head = 3.6 * k;
+    const hasHem = d.hemStart !== 'none' || d.hemEnd !== 'none';
+    const m = (hasHem ? 4.4 : 3.4) * k, head = 3.6 * k;
     let vx = B.x0 - m, vy = B.y0 - m - head, vw = B.w + 2 * m, vh = B.h + 2 * m + head;
     if (vw < vh * 1.3) { const nw = vh * 1.3; vx -= (nw - vw) / 2; vw = nw; }
     const W = 1400, H = Math.round(W * vh / vw);
