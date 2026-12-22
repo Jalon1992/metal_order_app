@@ -7,13 +7,12 @@
   <div id="<%= type %>">
     <% list.forEach(o => { %><form method="post" action="/admin/options/<%= o.id %>" id="o<%= o.id %>"></form><% }) %>
     <div class="card flush"><h2><%= d.label %></h2><p class="muted small" style="margin:-6px 20px 10px"><%= d.hint %></p><div class="table-wrap"><table class="t edit">
-      <thead><tr><th>Name</th><% if (type === 'profile' || type === 'trim') { %><th class="num" style="width:70px">Used</th><% } %><th style="width:70px">Sort</th><th style="width:56px">Show</th><th style="width:120px"></th></tr></thead>
+      <thead><tr><th>Name</th><% if (type === 'profile' || type === 'trim') { %><th class="num" style="width:70px">Used</th><% } %><th style="width:56px">Show</th><th style="width:120px"></th></tr></thead>
       <tbody>
-      <% if (!list.length) { %><tr><td colspan="5" class="empty">None yet</td></tr><% } %>
+      <% if (!list.length) { %><tr><td colspan="4" class="empty">None yet</td></tr><% } %>
       <% list.forEach(o => { %><tr>
         <td><input form="o<%= o.id %>" type="text" name="name" value="<%= o.name %>"></td>
         <% if (type === 'profile' || type === 'trim') { %><td class="num muted"><%= o.used %></td><% } %>
-        <td><input form="o<%= o.id %>" type="number" name="sort" value="<%= o.sort %>"></td>
         <td style="text-align:center"><input form="o<%= o.id %>" type="checkbox" name="active" <%= o.active ? 'checked' : '' %>></td>
         <td><button form="o<%= o.id %>" class="btn sm">Save</button> <button form="o<%= o.id %>" class="btn sm danger" name="action" value="delete" onclick="return confirm('Remove from the list?')">✕</button></td>
       </tr><% }) %>

@@ -1,4 +1,5 @@
 const db = require('./db');
+const { byName } = require('./sorting');
 
 const TYPES = {
   profile: { label: 'Metal profiles', one: 'metal profile', hint: 'Panel profiles used for metal lines (e.g. 29ga PBR, Ag Panel).' },
@@ -9,7 +10,7 @@ const TYPES = {
 const kindToType = (kind) => (kind === 'metal' ? 'profile' : 'trim');
 
 async function getCatalog(activeOnly = true) {
-  const rows = await db.all(`SELECT type, name FROM options ${activeOnly ? 'WHERE active' : ''} ORDER BY sort, name`);
+  const rows = await db.all(`SELECT type, name FROM options ${activeOnly ? 'WHERE active' : ''} ORDER BY type, ${byName('name')}`);
   const c = { profile: [], trim: [], color: [], finish: [] };
   rows.forEach((r) => c[r.type] && c[r.type].push(r.name));
   return c;

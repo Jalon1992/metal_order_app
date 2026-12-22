@@ -25,7 +25,6 @@
   <div class="card">
     <div class="grid g3">
       <div class="field"><label>Size label</label><input type="text" name="label" value="<%= size.label %>" required></div>
-      <div class="field"><label>Sort order</label><input type="number" name="sort" value="<%= size.sort %>"></div>
     </div>
     <% [['metal','Metal panels','Profile'],['trim','Trim & accessories','Trim piece']].forEach(([k, label, col]) => { %>
       <div class="section-label"><h3 style="margin:0"><%= label %></h3><button type="button" class="btn sm" data-add="<%= k %>">+ Add line</button></div>

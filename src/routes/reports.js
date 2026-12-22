@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { requireLogin } = require('../auth');
 const { formatLength } = require('../units');
+const { byName } = require('../sorting');
 const router = express.Router();
 router.use(requireLogin);
 
@@ -47,9 +48,9 @@ router.get('/', async (req, res, next) => {
         LEFT JOIN users u ON u.id=o.created_by ${where} GROUP BY 1 ORDER BY orders DESC`, p);
     const parts = await db.all(`${L} SELECT kind, part, SUM(qty)::int AS pcs, SUM(qty*len)/12 AS lf, COUNT(DISTINCT id)::int AS orders
         FROM l GROUP BY 1,2 ORDER BY kind, lf DESC NULLS LAST, pcs DESC LIMIT 60`, p);
-    const suppliers = await db.all('SELECT id, name FROM suppliers ORDER BY name');
-    const styles = await db.all('SELECT id, name FROM styles ORDER BY name');
-    const users = await db.all('SELECT id, name FROM users ORDER BY name');
+    const suppliers = await db.all(`SELECT id, name FROM suppliers ORDER BY ${byName('name')}`);
+    const styles = await db.all(`SELECT id, name FROM styles ORDER BY ${byName('name')}`);
+    const users = await db.all(`SELECT id, name FROM users ORDER BY ${byName('name')}`);
     res.render('reports', { title: 'Reports', qs, totals, monthly, bySupplier, byStyle, byColor, byUser, parts, suppliers, styles, users });
   } catch (e) { next(e); }
 });
