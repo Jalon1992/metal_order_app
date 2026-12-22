@@ -29,7 +29,6 @@
       <div class="field"><label>Description</label><input type="text" name="description" value="<%= style.description || '' %>"></div>
       <div class="field"><label>Default supplier</label><select name="supplier_id"><option value="">Use the global default</option>
         <% suppliers.forEach(s => { %><option value="<%= s.id %>" <%= s.id === style.supplier_id ? 'selected' : '' %>><%= s.name %></option><% }) %></select></div>
-      <div class="field"><label>Sort order</label><input type="number" name="sort" value="<%= style.sort %>"></div>
       <div class="field"><label class="check"><input type="checkbox" name="active" <%= style.active ? 'checked' : '' %>> Show on order form</label></div>
       <button class="btn primary">Save</button>
     </form>

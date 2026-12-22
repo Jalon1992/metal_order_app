@@ -6,6 +6,7 @@ const db = require('../db');
 const { requireAdmin, flash } = require('../auth');
 const { parseLength, formatLength, formatItemLength } = require('../units');
 const { getCatalog, ensureParts, TYPES: CATALOG_TYPES } = require('../catalog');
+const { byName, bySize } = require('../sorting');
 const { parseMaterialBlock, styleTypos, isTemplateHeader } = require('../templates');
 const drawings = require('../drawings');
 const { sendMail } = require('../mailer');
@@ -35,7 +36,7 @@ router.get('/styles', async (req, res, next) => {
     const styles = await db.all(`SELECT s.*, sp.name AS supplier_name,
         (SELECT COUNT(*)::int FROM sizes z WHERE z.style_id=s.id) AS n_sizes,
         (SELECT COUNT(*)::int FROM style_items i JOIN sizes z ON z.id=i.size_id WHERE z.style_id=s.id) AS n_items
-      FROM styles s LEFT JOIN suppliers sp ON sp.id=s.supplier_id ORDER BY s.sort, s.name`);
+      FROM styles s LEFT JOIN suppliers sp ON sp.id=s.supplier_id ORDER BY ${byName('s.name')}`);
     res.render('admin/styles', { title: 'Shed styles', styles });
   } catch (e) { next(e); }
 });
@@ -56,8 +57,8 @@ router.get('/styles/:id', async (req, res, next) => {
     if (!style) return next();
     const sizes = await db.all(`SELECT z.*, (SELECT COUNT(*)::int FROM style_items i WHERE i.size_id=z.id AND kind='metal') AS n_metal,
       (SELECT COUNT(*)::int FROM style_items i WHERE i.size_id=z.id AND kind='trim') AS n_trim
-      FROM sizes z WHERE style_id=$1 ORDER BY sort, label`, [style.id]);
-    const suppliers = await db.all('SELECT id, name FROM suppliers WHERE active ORDER BY name');
+      FROM sizes z WHERE style_id=$1 ORDER BY ${bySize('z.label')}`, [style.id]);
+    const suppliers = await db.all(`SELECT id, name FROM suppliers WHERE active ORDER BY ${byName('name')}`);
     res.render('admin/style', { title: style.name, style, sizes, suppliers });
   } catch (e) { next(e); }
 });
@@ -65,8 +66,8 @@ router.get('/styles/:id', async (req, res, next) => {
 router.post('/styles/:id', async (req, res, next) => {
   try {
     const b = req.body;
-    await db.q('UPDATE styles SET name=$1, description=$2, supplier_id=$3, active=$4, sort=$5 WHERE id=$6',
-      [String(b.name).trim(), b.description || null, b.supplier_id || null, bool(b.active), parseInt(b.sort, 10) || 0, req.params.id]);
+    await db.q('UPDATE styles SET name=$1, description=$2, supplier_id=$3, active=$4 WHERE id=$5',
+      [String(b.name).trim(), b.description || null, b.supplier_id || null, bool(b.active), req.params.id]);
     flash(req, 'ok', 'Style saved.');
     res.redirect(`/admin/styles/${req.params.id}`);
   } catch (e) {
@@ -100,7 +101,7 @@ router.get('/sizes/:id', async (req, res, next) => {
     if (!size) return next();
     const items = await db.all('SELECT * FROM style_items WHERE size_id=$1 ORDER BY kind, sort, id', [size.id]);
     const others = await db.all(`SELECT z.id, s.name || ' – ' || z.label AS label FROM sizes z JOIN styles s ON s.id=z.style_id
-      WHERE z.id <> $1 AND EXISTS (SELECT 1 FROM style_items i WHERE i.size_id=z.id) ORDER BY s.name, z.sort, z.label`, [size.id]);
+      WHERE z.id <> $1 AND EXISTS (SELECT 1 FROM style_items i WHERE i.size_id=z.id) ORDER BY ${byName('s.name')}, ${bySize('z.label')}`, [size.id]);
     const drawings = await db.all(`SELECT d.id, d.filename, d.mime, d.source_url, d.fetch_error, (d.data IS NOT NULL) AS has_data, d.created_at, d.design,
         (SELECT COUNT(*)::int FROM size_drawings g WHERE g.design_group = d.design_group) AS group_count
       FROM size_drawings d WHERE d.size_id=$1 ORDER BY d.id`, [size.id]);
@@ -132,7 +133,7 @@ router.post('/sizes/:id', async (req, res, next) => {
       rows.push({ kind, part, len, qty: Math.max(0, parseInt(qtys[i], 10) || 0), note: String(notes[i] || '').trim().slice(0, 120) || null });
     });
     await client.query('BEGIN');
-    await client.query('UPDATE sizes SET label=$1, sort=$2 WHERE id=$3', [String(b.label || size.label).trim(), parseInt(b.sort, 10) || 0, size.id]);
+    await client.query('UPDATE sizes SET label=$1 WHERE id=$2', [String(b.label || size.label).trim(), size.id]);
     await client.query('DELETE FROM style_items WHERE size_id=$1', [size.id]);
     let s = 0;
     for (const r of rows) await client.query('INSERT INTO style_items(size_id,kind,part,length_in,qty,note,sort) VALUES ($1,$2,$3,$4,$5,$6,$7)', [size.id, r.kind, r.part, r.len, r.qty, r.note, s++]);
@@ -254,7 +255,7 @@ const pick = (row, names) => { for (const n of names) if (row[n] !== undefined &
 
 router.get('/import', async (req, res, next) => {
   try {
-    const styles = await db.all('SELECT id, name FROM styles ORDER BY name');
+    const styles = await db.all(`SELECT id, name FROM styles ORDER BY ${byName('name')}`);
     const catalog = await getCatalog();
     res.render('admin/import', { title: 'Import metal & trim', styles, catalog, result: null, selected: req.query.style || '' });
   } catch (e) { next(e); }
@@ -319,7 +320,7 @@ function readRows(records, { fixedStyle, unit, metalPart, fixTypos }) {
 router.post('/import', upload.single('file'), async (req, res, next) => {
   const client = await db.pool.connect();
   try {
-    const styles = await db.all('SELECT id, name FROM styles ORDER BY name');
+    const styles = await db.all(`SELECT id, name FROM styles ORDER BY ${byName('name')}`);
     const catalog = await getCatalog();
     const view = (result) => res.render('admin/import', { title: 'Import metal & trim', styles, catalog, result, selected: req.body.style_id || '' });
     if (!req.file) { flash(req, 'error', 'Choose a CSV file to upload.'); return res.redirect('/admin/import'); }
@@ -403,7 +404,7 @@ router.post('/import', upload.single('file'), async (req, res, next) => {
 router.get('/export.csv', async (req, res, next) => {
   try {
     const rows = await db.all(`SELECT s.name AS style, z.label AS size, i.kind, i.part, i.length_in, i.qty, i.note FROM style_items i
-      JOIN sizes z ON z.id=i.size_id JOIN styles s ON s.id=z.style_id ORDER BY s.sort, s.name, z.sort, z.label, i.kind, i.sort`);
+      JOIN sizes z ON z.id=i.size_id JOIN styles s ON s.id=z.style_id ORDER BY ${byName('s.name')}, ${bySize('z.label')}, i.kind, i.sort`);
     res.set('Content-Type', 'text/csv');
     res.set('Content-Disposition', 'attachment; filename="metal-trim-export.csv"');
     res.send(toCsv(['style', 'size', 'type', 'part', 'length', 'qty', 'note'], rows.map((r) => [r.style, r.size, r.kind, r.part, formatItemLength({ kind: r.kind, length_in: r.length_in }, 'in'), r.qty, r.note || ''])));
@@ -415,7 +416,7 @@ router.get('/export.csv', async (req, res, next) => {
 router.get('/suppliers', async (req, res, next) => {
   try {
     const suppliers = await db.all(`SELECT s.*, (SELECT COUNT(*)::int FROM orders o WHERE o.supplier_id=s.id AND o.status<>'draft') AS n_orders
-      FROM suppliers s ORDER BY active DESC, name`);
+      FROM suppliers s ORDER BY active DESC, ${byName('name')}`);
     res.render('admin/suppliers', { title: 'Suppliers', suppliers });
   } catch (e) { next(e); }
 });
@@ -585,7 +586,7 @@ router.get('/options', async (req, res, next) => {
   try {
     const opts = await db.all(`SELECT o.*, CASE WHEN o.type IN ('profile','trim') THEN
         (SELECT COUNT(*)::int FROM style_items i WHERE i.part=o.name AND i.kind = CASE WHEN o.type='profile' THEN 'metal' ELSE 'trim' END) END AS used
-      FROM options o ORDER BY type, sort, name`);
+      FROM options o ORDER BY type, ${byName('o.name')}`);
     const lists = {};
     Object.keys(CATALOG_TYPES).forEach((t) => { lists[t] = opts.filter((o) => o.type === t); });
     res.render('admin/options', { title: 'Catalog', lists, TYPES: CATALOG_TYPES });
@@ -611,7 +612,7 @@ router.post('/options/:id', async (req, res, next) => {
       flash(req, 'ok', `Removed "${o.name}" from the list. Material lists that use it are unchanged.`);
     } else {
       const name = String(req.body.name || '').trim() || o.name;
-      await db.q('UPDATE options SET name=$1, sort=$2, active=$3 WHERE id=$4', [name, parseInt(req.body.sort, 10) || 0, bool(req.body.active), o.id]);
+      await db.q('UPDATE options SET name=$1, active=$2 WHERE id=$3', [name, bool(req.body.active), o.id]);
       if (name !== o.name && (o.type === 'profile' || o.type === 'trim')) {
         const r = await db.q('UPDATE style_items SET part=$1 WHERE part=$2 AND kind=$3', [name, o.name, o.type === 'profile' ? 'metal' : 'trim']);
         flash(req, 'ok', `Renamed to "${name}" and updated ${r.rowCount} material line(s).`);

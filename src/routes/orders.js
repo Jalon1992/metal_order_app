@@ -5,6 +5,7 @@ const { buildPoPdf } = require('../pdf');
 const { parseLength } = require('../units');
 const { renumberOrder, placeOrder, trySend, supplierSnapshot, orderForPdf, sizeDrawings, resolveShipTo, getAddresses, formatAddress, STATUS_LABELS } = require('../orders');
 const { getCatalog } = require('../catalog');
+const { byName, bySize } = require('../sorting');
 const drawings = require('../drawings');
 const router = express.Router();
 
@@ -26,12 +27,12 @@ router.get('/', async (req, res, next) => {
 });
 
 async function formData() {
-  const styles = await db.all('SELECT id, name, description, supplier_id FROM styles WHERE active ORDER BY sort, name');
+  const styles = await db.all(`SELECT id, name, description, supplier_id FROM styles WHERE active ORDER BY ${byName('name')}`);
   const sizes = await db.all(`SELECT z.id, z.style_id, z.label, (SELECT COUNT(*)::int FROM style_items i WHERE i.size_id=z.id) AS n
-    FROM sizes z JOIN styles s ON s.id=z.style_id WHERE s.active ORDER BY z.sort, z.label`);
-  const suppliers = await db.all('SELECT id, name, email, is_default FROM suppliers WHERE active ORDER BY is_default DESC, name');
-  const colors = await db.all("SELECT name FROM options WHERE type='color' AND active ORDER BY sort, name");
-  const finishes = await db.all("SELECT name FROM options WHERE type='finish' AND active ORDER BY sort, name");
+    FROM sizes z JOIN styles s ON s.id=z.style_id WHERE s.active ORDER BY ${bySize('z.label')}`);
+  const suppliers = await db.all(`SELECT id, name, email, is_default FROM suppliers WHERE active ORDER BY ${byName('name')}`);
+  const colors = await db.all(`SELECT name FROM options WHERE type='color' AND active ORDER BY ${byName('name')}`);
+  const finishes = await db.all(`SELECT name FROM options WHERE type='finish' AND active ORDER BY ${byName('name')}`);
   const settings = await db.getSettings();
   const catalog = await getCatalog();
   const addresses = (await getAddresses()).map((a) => ({ ...a, text: formatAddress(a) }));
@@ -329,8 +330,8 @@ router.get('/orders', async (req, res, next) => {
         (SELECT COALESCE(SUM((i->>'qty')::numeric * (i->>'length_in')::numeric)/12,0) FROM jsonb_array_elements(o.items) i) AS lf
       FROM orders o LEFT JOIN users u ON u.id=o.created_by ${where}
       ORDER BY COALESCE(o.placed_at,o.created_at) DESC LIMIT ${per} OFFSET ${(page - 1) * per}`, p);
-    const suppliers = await db.all('SELECT id, name FROM suppliers ORDER BY name');
-    const styles = await db.all('SELECT id, name FROM styles ORDER BY name');
+    const suppliers = await db.all(`SELECT id, name FROM suppliers ORDER BY ${byName('name')}`);
+    const styles = await db.all(`SELECT id, name FROM styles ORDER BY ${byName('name')}`);
     res.render('orders', { title: 'Purchase orders', orders, qs, suppliers, styles, page, pages: Math.ceil(total / per) || 1, total, STATUS_LABELS });
   } catch (e) { next(e); }
 });
