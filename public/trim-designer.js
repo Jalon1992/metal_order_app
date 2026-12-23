@@ -122,21 +122,88 @@
         const tw = text.length * font * 0.5;
         out.push(`<rect x="${lab.x - tw / 2 - 0.15 * k}" y="${lab.y - font * 0.62}" width="${tw + 0.3 * k}" height="${font * 1.24}" rx="${0.15 * k}" fill="#fff" fill-opacity=".9" stroke="${HEM}" stroke-width="${stroke * 0.4}"/>`);
         out.push(`<text x="${lab.x}" y="${lab.y}" font-size="${font * 0.85}" font-weight="bold" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" fill="${HEM}">${esc(text)}</text>`);
+        boxes.push({ x0: lab.x - tw / 2 - 0.25 * k, x1: lab.x + tw / 2 + 0.25 * k, y0: lab.y - font * 0.72, y1: lab.y + font * 0.72 });
+        segsXY.push([P, E], [Q, E], [mid, lab]);
       };
+      // ---- Labels. Every label gets a box; a label only goes where its box is clear of the lines
+      // and of every label already placed, so measurements never run together.
+      const boxes = [];
+      const segsXY = []; for (let i = 0; i < pts.length - 1; i++) segsXY.push([pts[i], pts[i + 1]]);
+      const textBox = (c, text, fs) => { const w = String(text).length * fs * 0.56 + 0.1 * k, h = fs * 1.15; return { x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y - h / 2, y1: c.y + h / 2 }; };
+      const boxHit = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+      // does segment P-Q pass through box b (grown by pad)? Liang–Barsky clip
+      const segHit = (P, Q, b, pad) => {
+        const x0 = b.x0 - pad, x1 = b.x1 + pad, y0 = b.y0 - pad, y1 = b.y1 + pad, dx = Q.x - P.x, dy = Q.y - P.y;
+        let t0 = 0, t1 = 1;
+        for (const [p, q] of [[-dx, P.x - x0], [dx, x1 - P.x], [-dy, P.y - y0], [dy, y1 - P.y]]) {
+          if (Math.abs(p) < 1e-9) { if (q < 0) return false; continue; }
+          const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        return true;
+      };
+      const grow = (b, m) => ({ x0: b.x0 - m, x1: b.x1 + m, y0: b.y0 - m, y1: b.y1 + m });
+      // m = extra room wanted around other labels; lines only need to be cleared
+      const clash = (b, m = 0) => boxes.reduce((a, o) => a + boxHit(grow(b, m), o), 0) + segsXY.reduce((a, [P, Q]) => a + (segHit(P, Q, b, stroke) ? 1 : 0), 0);
+      // try spots in order of preference; take the first clear one, else the least crowded
+      // a leader line from the bend or leg out to a label must not cross other labels either
+      const leaderEnd = (from, b) => { const c = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, dx = c.x - from.x, dy = c.y - from.y;
+        const s = Math.min(Math.abs(dx) > 1e-6 ? ((b.x1 - b.x0) / 2) / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? ((b.y1 - b.y0) / 2) / Math.abs(dy) : Infinity, 1);
+        return { x: c.x - dx * s, y: c.y - dy * s }; };
+      const leaderClash = (from, b) => { const e = leaderEnd(from, b); return boxes.reduce((a, o) => a + (segHit(from, e, o, 0) ? 1 : 0), 0); };
+      // try spots in order of preference: first looking for one with breathing room, then one that's merely clear,
+      // and failing both the least crowded
+      const place = (cands, text, fs) => {
+        let best = null;
+        for (const m of [0.25 * k, 0]) {
+          for (const c of cands) {
+            const b = textBox(c.p, text, fs), s = clash(b, m) + (c.far ? leaderClash(c.from, b) : 0);
+            if (s === 0) { boxes.push(b); if (c.far) segsXY.push([c.from, leaderEnd(c.from, b)]); return { ...c, b }; }
+            if (m === 0 && (!best || s < best.s)) best = { ...c, b, s };
+          }
+        }
+        boxes.push(best.b); if (best.far) segsXY.push([best.from, leaderEnd(best.from, best.b)]); return best;
+      };
+      const extent = (n, text, fs) => { const b = textBox({ x: 0, y: 0 }, text, fs); return Math.abs(n.x) * (b.x1 - b.x0) / 2 + Math.abs(n.y) * (b.y1 - b.y0) / 2; };
+      const label = (p, text, fs, fill, weight) => `<text x="${p.x.toFixed(3)}" y="${p.y.toFixed(3)}" font-size="${fs}"${weight ? ` font-weight="${weight}"` : ''} text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" fill="${fill}">${esc(text)}</text>`;
+      const leader = (from, b, color) => { const e = leaderEnd(from, b);
+        return `<line x1="${from.x}" y1="${from.y}" x2="${e.x}" y2="${e.y}" stroke="${color}" stroke-width="${stroke * 0.35}" stroke-opacity=".6"/>`; };
+
+      // hems first: they're fixed in place, so later labels steer around them
       const uStart = unit(dirs[0]);
       hem(pts[0], uStart, d.hemStart, backOf(uStart));
       const uEnd = unit(dirs[dirs.length - 1]);
       hem(pts[pts.length - 1], { x: -uEnd.x, y: -uEnd.y }, d.hemEnd, backOf(uEnd));
 
-      // leg length labels on the side away from the color arrow
+      // color side arrow on the longest leg
+      let li = 0; d.segs.forEach((s, i) => { if (s.len > d.segs[li].len) li = i; });
+      {
+        const u = unit(dirs[li]);
+        const n = d.paint === 'L' ? leftOf(u) : rightOf(u);
+        const mid = add(pts[li], u, d.segs[li].len / 2);
+        const a0 = add(mid, n, 2.1 * k), a1 = add(mid, n, 0.3 * k);
+        out.push(`<line x1="${a0.x}" y1="${a0.y}" x2="${a1.x}" y2="${a1.y}" stroke="#c0392b" stroke-width="${stroke * 0.8}" marker-end="url(#td-arrow)"/>`);
+        segsXY.push([a0, a1]);
+        const fs = font * 0.85, t = add(mid, n, 2.1 * k + extent(n, 'Color side', fs) + 0.1 * k);
+        boxes.push(textBox(t, 'Color side', fs));
+        out.push(label(t, 'Color side', fs, '#c0392b'));
+      }
+
+      // leg lengths: on the side away from the color arrow if there's room, otherwise the other side,
+      // sliding along the leg or stepping further out (with a thin leader line) until nothing overlaps
       d.segs.forEach((s, i) => {
-        const u = unit(dirs[i]);
-        const n = d.paint === 'L' ? rightOf(u) : leftOf(u);
-        const m = add(add(pts[i], u, s.len / 2), n, 0.75 * k);
-        out.push(`<text x="${m.x}" y="${m.y}" font-size="${font}" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" fill="${ink}">${esc(fmtIn(s.len))}</text>`);
         if (opts.selected === i) out.push(`<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[i + 1].x}" y2="${pts[i + 1].y}" stroke="${opts.accent || '#2c6aa3'}" stroke-width="${stroke * 2.6}" stroke-opacity=".35" stroke-linecap="round"/>`);
+        const text = fmtIn(s.len), u = unit(dirs[i]), pref = d.paint === 'L' ? rightOf(u) : leftOf(u);
+        const cands = [];
+        for (const step of [0, 1, 2, 3.2]) for (const n of [pref, { x: -pref.x, y: -pref.y }]) for (const t of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+          const along = add(pts[i], u, s.len * t);
+          cands.push({ p: add(along, n, extent(n, text, font) + (0.22 + step * 0.7) * k), from: along, far: step > 0 || t !== 0.5 });
+        }
+        const c = place(cands, text, font);
+        if (c.far) out.push(leader(c.from, c.b, ink));
+        out.push(label(c.p, text, font, ink));
       });
-      // bend angle labels inside each bend
+
+      // bend angles: inside the bend when it's clear, otherwise just outside it
       for (let i = 1; i < pts.length - 1; i++) {
         const a = Math.round(Number(d.segs[i - 1].angle));
         if (a >= 179) continue;
@@ -144,18 +211,17 @@
         let b = { x: -uin.x + uout.x, y: -uin.y + uout.y };
         let L = Math.hypot(b.x, b.y);
         if (L < 1e-3) { b = d.segs[i - 1].dir === 'R' ? rightOf(uin) : leftOf(uin); L = 1; }
-        const p = add(pts[i], { x: b.x / L, y: b.y / L }, 1.05 * k);
-        out.push(`<text x="${p.x}" y="${p.y}" font-size="${font * 0.9}" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" fill="${opts.angleInk || '#1f4e79'}">${a}°</text>`);
+        b = { x: b.x / L, y: b.y / L };
+        const text = `${a}°`, fs = font * 0.9, ec = extent(b, text, fs), cands = [];
+        for (const r of [0.45, 0.8, 1.2]) for (const dir of [b, { x: -b.x, y: -b.y }]) cands.push({ p: add(pts[i], dir, ec + r * k), from: pts[i], far: r > 0.8 });
+        // and off to either side of the bisector
+        const sb = { x: -b.y, y: b.x };
+        for (const r of [0.6, 1.2]) for (const sgn of [1, -1]) { const dir = { x: b.x + sb.x * sgn, y: b.y + sb.y * sgn }, l = Math.hypot(dir.x, dir.y); const dn = { x: dir.x / l, y: dir.y / l }; cands.push({ p: add(pts[i], dn, extent(dn, text, fs) + r * k), from: pts[i], far: true }); }
+        const c = place(cands, text, fs);
+        const color = opts.angleInk || '#1f4e79';
+        if (c.far) out.push(leader(c.from, c.b, color));
+        out.push(label(c.p, text, fs, color));
       }
-      // color side arrow on the longest leg
-      let li = 0; d.segs.forEach((s, i) => { if (s.len > d.segs[li].len) li = i; });
-      const u = unit(dirs[li]);
-      const n = d.paint === 'L' ? leftOf(u) : rightOf(u);
-      const mid = add(pts[li], u, d.segs[li].len / 2);
-      const a0 = add(mid, n, 2.1 * k), a1 = add(mid, n, 0.3 * k);
-      out.push(`<line x1="${a0.x}" y1="${a0.y}" x2="${a1.x}" y2="${a1.y}" stroke="#c0392b" stroke-width="${stroke * 0.8}" marker-end="url(#td-arrow)"/>`);
-      const t = add(mid, n, 2.6 * k);
-      out.push(`<text x="${t.x}" y="${t.y}" font-size="${font * 0.85}" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" fill="#c0392b">Color side</text>`);
     }
     if (opts.editable && pts.length > 1) {
       for (let i = 0; i < pts.length - 1; i++) out.push(`<line data-s="${i}" class="td-leg" x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[i + 1].x}" y2="${pts[i + 1].y}" stroke="transparent" stroke-width="${0.7 * k}"/>`);
